@@ -288,6 +288,8 @@ pub interface pzcorebus_mreq_if::<PKG: pzcorebus_proto_pkg> {
     mlength                   : output,
     mparam                    : output,
     minfo                     : output,
+    mdata                     : output,
+    mdata_byteen              : output,
     put_mcmd                  : import,
     put_packed_mcmd           : import,
     mcmd_kind                 : import,
