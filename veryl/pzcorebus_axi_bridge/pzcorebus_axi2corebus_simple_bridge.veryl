@@ -1,0 +1,218 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+pub module pzcorebus_axi2corebus_simple_bridge::<
+  AXI_PKG    : $std::axi4_prototype,
+  COREBUS_PKG: pzcorebus_proto_pkg ,
+> #(
+  param MCMD_FIFO_DEPTH      : u32   = 2    ,
+  param MDATA_FIFO_DEPTH     : u32   = 2    ,
+  param SRESP_FIFO_DEPTH     : u32   = 0    ,
+  param BID_FIFO_DEPTH       : u32   = 8    ,
+  param SUPPORT_4BYTES_ACCESS: bbool = false,
+)(
+  i_clk     : input   clock                                  ,
+  i_rst     : input   reset                                  ,
+  axi_if    : modport $std::axi4_if::<AXI_PKG>::slave        ,
+  corebus_if: modport pzcorebus_if::<COREBUS_PKG>::master    ,
+) {
+  import $std::axi4_config::*;
+
+  const UNIT_WIDTH        : u32 = 32;
+  const OFFSET_LSB        : u32 = $clog2(UNIT_WIDTH / 8);
+  const OFFSET_WIDTH      : u32 = $clog2(COREBUS_PKG::BUS_CONFIG.data_width / UNIT_WIDTH);
+  const AXI_ADDRESS_WIDTH : u32 = AXI_PKG::ADDRESS_WIDTH;
+  const BVALID_COUNT_WIDTH: u32 = $clog2(BID_FIFO_DEPTH + 1);
+
+  function is_4bytes_access(
+    axlen : input AXI_PKG::num_bursts_t,
+    axsize: input AXI_PKG::size_t      ,
+  ) -> logic {
+    return SUPPORT_4BYTES_ACCESS && (axlen == '0) && (axsize == axsize_variants::BYTES_PER_TRANSFER_4);
+  }
+
+  function get_maddr(
+    axaddr: input AXI_PKG::addr_t      ,
+    axlen : input AXI_PKG::num_bursts_t,
+    axsize: input AXI_PKG::size_t      ,
+  ) -> COREBUS_PKG::pzcorebus_maddr {
+    if is_4bytes_access(axlen, axsize) {
+      return {axaddr[AXI_ADDRESS_WIDTH - 1:2], 2'b01} as COREBUS_PKG::pzcorebus_maddr;
+    } else {
+      return {axaddr[AXI_ADDRESS_WIDTH - 1:2], 2'b00} as COREBUS_PKG::pzcorebus_maddr;
+    }
+  }
+
+  function get_mlength(
+    axaddr: input AXI_PKG::addr_t      ,
+    axlen : input AXI_PKG::num_bursts_t,
+    axsize: input AXI_PKG::size_t      ,
+  ) -> COREBUS_PKG::pzcorebus_mlength {
+    var burst_length: COREBUS_PKG::pzcorebus_mlength_unpacked;
+    var length      : COREBUS_PKG::pzcorebus_mlength_unpacked;
+    var offset      : COREBUS_PKG::pzcorebus_mlength_unpacked;
+
+    burst_length = (axlen as COREBUS_PKG::pzcorebus_mlength_unpacked) + 1;
+    if !COREBUS_PKG::IS_MEM_H {
+      return burst_length as COREBUS_PKG::pzcorebus_mlength;
+    } else if is_4bytes_access(axlen, axsize) {
+      return 1 as COREBUS_PKG::pzcorebus_mlength;
+    } else {
+      length = burst_length << OFFSET_WIDTH;
+      offset = axaddr[OFFSET_LSB+:OFFSET_WIDTH] as COREBUS_PKG::pzcorebus_mlength_unpacked;
+      return (length - offset) as COREBUS_PKG::pzcorebus_mlength;
+    }
+  }
+
+  inst read_bus_if : pzcorebus_if::<COREBUS_PKG>   ;
+  inst write_bus_if: pzcorebus_if::<COREBUS_PKG>   ;
+  inst switch_if   : pzcorebus_if::<COREBUS_PKG> [2];
+
+  //--------------------------------------------------------------
+  //  Read channel
+  //--------------------------------------------------------------
+  always_comb {
+    axi_if.arready         = read_bus_if.scmd_accept;
+    read_bus_if.mcmd_valid = axi_if.arvalid;
+    read_bus_if.mcmd       = COREBUS_PKG::pzcorebus_mcmd::READ;
+    read_bus_if.mid        = axi_if.arid as COREBUS_PKG::pzcorebus_mid;
+    read_bus_if.maddr      = get_maddr(axi_if.araddr, axi_if.arlen, axi_if.arsize);
+    read_bus_if.mlength    = get_mlength(axi_if.araddr, axi_if.arlen, axi_if.arsize);
+    read_bus_if.mparam     = '0;
+    read_bus_if.minfo      = '0;
+  }
+
+  always_comb {
+    read_bus_if.mdata_valid  = '0;
+    read_bus_if.mdata        = '0;
+    read_bus_if.mdata_byteen = '0;
+    read_bus_if.mdata_last   = '0;
+  }
+
+  always_comb {
+    read_bus_if.mresp_accept = axi_if.rready;
+    axi_if.rvalid            = read_bus_if.sresp_valid;
+    axi_if.rid               = read_bus_if.sid as AXI_PKG::id_t;
+    axi_if.rresp             = if read_bus_if.serror ? resp_variants::SLVERR : resp_variants::OKAY;
+    axi_if.rdata             = read_bus_if.sdata as AXI_PKG::data_t;
+    axi_if.rlast             = read_bus_if.sresp_last[0];
+    axi_if.ruser             = '0;
+  }
+
+  inst u_read_fifo: pzcorebus_fifo::<COREBUS_PKG> #(
+    MCMD_DEPTH : MCMD_FIFO_DEPTH ,
+    MDATA_VALID: false           ,
+    SRESP_DEPTH: SRESP_FIFO_DEPTH,
+  ) (
+    i_clk    : i_clk       ,
+    i_rst    : i_rst       ,
+    slave_if : read_bus_if ,
+    master_if: switch_if[0],
+  );
+
+  //--------------------------------------------------------------
+  //  Write channel
+  //--------------------------------------------------------------
+  var bid_empty           : logic                    ;
+  var bid_full            : logic                    ;
+  var bid_push            : logic                    ;
+  var bid_pop             : logic                    ;
+  var bid                 : AXI_PKG::id_t            ;
+  var bvalid_count        : logic<BVALID_COUNT_WIDTH>;
+  var bvalid_count_up_down: logic<2>                 ;
+  var bvalid_count_empty  : logic                    ;
+  var bvalid_count_full   : logic                    ;
+
+  always_comb {
+    bid_push = axi_if.awaddr_ack();
+    bid_pop  = axi_if.bresp_ack();
+  }
+
+  inst u_bid_fifo: $std::fifo #(
+    TYPE : AXI_PKG::id_t ,
+    DEPTH: BID_FIFO_DEPTH,
+  ) (
+    i_clk        : i_clk      ,
+    i_rst        : i_rst      ,
+    i_clear      : '0         ,
+    o_empty      : bid_empty  ,
+    o_almost_full: _          ,
+    o_full       : bid_full   ,
+    o_word_count : _          ,
+    i_push       : bid_push   ,
+    i_data       : axi_if.awid,
+    i_pop        : bid_pop    ,
+    o_data       : bid        ,
+  );
+
+  always_comb {
+    bvalid_count_up_down[1] = axi_if.wdata_ack() && axi_if.wlast;
+    bvalid_count_up_down[0] = axi_if.bresp_ack();
+    bvalid_count_empty      = bvalid_count == 0;
+    bvalid_count_full       = bvalid_count == BID_FIFO_DEPTH;
+  }
+
+  always_ff {
+    if_reset {
+      bvalid_count = 0;
+    } else if bvalid_count_up_down == 2'b10 {
+      bvalid_count += 1;
+    } else if bvalid_count_up_down == 2'b01 {
+      bvalid_count -= 1;
+    }
+  }
+
+  always_comb {
+    axi_if.awready          = !bid_full && write_bus_if.scmd_accept;
+    write_bus_if.mcmd_valid = !bid_full && axi_if.awvalid;
+    write_bus_if.mcmd       = COREBUS_PKG::pzcorebus_mcmd::WRITE;
+    write_bus_if.mid        = axi_if.awid as COREBUS_PKG::pzcorebus_mid;
+    write_bus_if.maddr      = get_maddr(axi_if.awaddr, axi_if.awlen, axi_if.awsize);
+    write_bus_if.mlength    = get_mlength(axi_if.awaddr, axi_if.awlen, axi_if.awsize);
+    write_bus_if.mparam     = '0;
+    write_bus_if.minfo      = '0;
+  }
+
+  always_comb {
+    axi_if.wready             = !bvalid_count_full && write_bus_if.sdata_accept;
+    write_bus_if.mdata_valid  = !bvalid_count_full && axi_if.wvalid;
+    write_bus_if.mdata        = axi_if.wdata as COREBUS_PKG::pzcorebus_mdata;
+    write_bus_if.mdata_byteen = axi_if.wstrb as COREBUS_PKG::pzcorebus_mdata_byteen;
+    write_bus_if.mdata_last   = axi_if.wlast;
+  }
+
+  always_comb {
+    write_bus_if.mresp_accept = '1;
+    axi_if.bvalid             = !bvalid_count_empty && !bid_empty;
+    axi_if.bid                = bid;
+    axi_if.bresp              = resp_variants::OKAY;
+    axi_if.buser              = '0;
+  }
+
+  inst u_write_fifo: pzcorebus_fifo::<COREBUS_PKG> #(
+    MCMD_DEPTH : MCMD_FIFO_DEPTH ,
+    MDATA_DEPTH: MDATA_FIFO_DEPTH,
+    SRESP_VALID: false           ,
+  ) (
+    i_clk    : i_clk       ,
+    i_rst    : i_rst       ,
+    slave_if : write_bus_if,
+    master_if: switch_if[1],
+  );
+
+  //--------------------------------------------------------------
+  //  Switch
+  //--------------------------------------------------------------
+  inst u_switch: pzcorebus_m_to_1_switch::<COREBUS_PKG> #(
+    SLAVES         : 2   ,
+    EXTERNAL_DECODE: true,
+  ) (
+    i_clk         : i_clk     ,
+    i_rst         : i_rst     ,
+    i_sresp_select: '0        ,
+    slave_if      : switch_if ,
+    master_if     : corebus_if,
+  );
+}
