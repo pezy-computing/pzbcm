@@ -1,0 +1,16 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+pub module pzcorebus_array_dummy_master::<PKG: pzcorebus_proto_pkg> #(
+  param MASTERS: u32 = 2,
+) (
+  master_if: modport pzcorebus_if::<PKG>::master [MASTERS],
+) {
+  for i in 0..MASTERS :g {
+    inst u_dummy: pzcorebus_dummy_master::<PKG> (
+      master_if: master_if[i],
+    );
+  }
+}

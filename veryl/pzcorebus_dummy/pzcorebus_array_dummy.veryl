@@ -1,0 +1,38 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+pub module pzcorebus_array_dummy::<PKG: pzcorebus_proto_pkg> #(
+  param SLAVES        : u32                  = 2     ,
+  param MASTERS       : u32                  = SLAVES,
+  param TIE_OFF       : bbool                = false ,
+  param SERROR        : bbool                = true  ,
+  param CUSTOM_SDATA  : bbool                = false ,
+  param SDATA         : PKG::pzcorebus_sdata = '0    ,
+  param REPORT_WARNING: bbool                = true  ,
+) (
+  i_clk    : input   clock                                ,
+  i_rst    : input   reset                                ,
+  slave_if : modport pzcorebus_if::<PKG>::slave  [SLAVES] ,
+  master_if: modport pzcorebus_if::<PKG>::master [MASTERS],
+) {
+  inst u_dummy_slave: pzcorebus_array_dummy_slave::<PKG> #(
+    SLAVES        : SLAVES        ,
+    TIE_OFF       : TIE_OFF       ,
+    SERROR        : SERROR        ,
+    CUSTOM_SDATA  : CUSTOM_SDATA  ,
+    SDATA         : SDATA         ,
+    REPORT_WARNING: REPORT_WARNING,
+  ) (
+    i_clk   : i_clk   ,
+    i_rst   : i_rst   ,
+    slave_if: slave_if,
+  );
+
+  inst u_dummy_master: pzcorebus_array_dummy_master::<PKG> #(
+    MASTERS: MASTERS,
+  ) (
+    master_if: master_if,
+  );
+}
