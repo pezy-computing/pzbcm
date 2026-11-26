@@ -551,10 +551,10 @@ pub interface pzcorebus_if::<PKG: pzcorebus_proto_pkg> {
 //  API
 //--------------------------------------------------------------
   function get_sresp_length() -> PKG::pzcorebus_mlength_unpacked {
-    if is_mcmd_message() {
-      return PKG::BUS_CONFIG.data_size as PKG::pzcorebus_mlength_unpacked;
-    } else {
+    if is_mcmd_read() || is_mcmd_atomic() {
       return get_mlength_unpacked();
+    } else {
+      return PKG::BUS_CONFIG.data_size as PKG::pzcorebus_mlength_unpacked;
     }
   }
 

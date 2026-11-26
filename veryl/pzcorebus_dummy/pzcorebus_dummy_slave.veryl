@@ -139,7 +139,7 @@ pub module pzcorebus_dummy_slave::<PKG: pzcorebus_proto_pkg> #(
           if_reset {
             sresp_count = 0 as PKG::pzcorebus_mburst_length;
           } else if bus_if.mcmd_non_posted_ack() {
-            sresp_count = bus_if.get_mburst_length();
+            sresp_count = bus_if.get_sresp_length();
           } else if bus_if.sresp_ack() {
             sresp_count -= (1 as PKG::pzcorebus_mburst_length);
           }
