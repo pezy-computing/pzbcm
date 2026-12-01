@@ -8,6 +8,7 @@ pub interface pzhsbus_if::<T: type> {
   var valid  : logic;
   var payload: T    ;
 
+  #[inline]
   function ack() -> logic {
     return ready && valid;
   }

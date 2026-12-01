@@ -172,106 +172,127 @@ pub interface pzcorebus_mreq_if::<PKG: pzcorebus_proto_pkg> {
     }
   }
 
+  #[inline]
   function mcmd_kind() -> pzcorebus_common_pkg::pzcorebus_mcmd_kind {
     return pzcorebus_utils_pkg::<PKG>::mcmd_kind(mcmd);
   }
 
+  #[inline]
   function is_mcmd_posted() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_posted(mcmd);
   }
 
+  #[inline]
   function is_mcmd_non_posted() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_non_posted(mcmd);
   }
 
+  #[inline]
   function is_mcmd_no_data() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_no_data(mcmd);
   }
 
+  #[inline]
   function is_mcmd_with_data() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_with_data(mcmd);
   }
 
+  #[inline]
   function is_mcmd_read() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_read(mcmd);
   }
 
+  #[inline]
   function is_mcmd_write() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_write(mcmd);
   }
 
+  #[inline]
   function is_mcmd_broadcast() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_broadcast(mcmd);
   }
 
+  #[inline]
   function is_mcmd_atomic() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_atomic(mcmd);
   }
 
+  #[inline]
   function is_mcmd_message() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_message(mcmd);
   }
 
+  #[inline]
   function is_mcmd_with_response_data() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_mcmd_with_response_data(mcmd);
   }
 
+  #[inline]
   function mcmd_ack() -> logic {
     return scmd_accept && mcmd_valid;
   }
 
+  #[inline]
   function mcmd_posted_ack() -> logic {
     return mcmd_ack() && is_mcmd_posted();
   }
 
+  #[inline]
   function mcmd_non_posted_ack() -> logic {
     return mcmd_ack() && is_mcmd_non_posted();
   }
 
+  #[inline]
   function mcmd_no_data_ack() -> logic {
     return mcmd_ack() && is_mcmd_no_data();
   }
 
+  #[inline]
   function mcmd_with_data_ack() -> logic {
     return mcmd_ack() && is_mcmd_with_data();
   }
 
+  #[inline]
   function mcmd_posted_valid() -> logic {
     return mcmd_valid && is_mcmd_posted();
   }
 
+  #[inline]
   function mcmd_non_posted_valid() -> logic {
     return mcmd_valid && is_mcmd_non_posted();
   }
 
+  #[inline]
   function mcmd_no_data_valid() -> logic {
     return mcmd_valid && is_mcmd_no_data();
   }
 
+  #[inline]
   function mcmd_with_data_valid() -> logic {
     return mcmd_valid && is_mcmd_with_data();
   }
 
+  #[inline]
   function mdata_ack() -> logic {
-    if PKG::IS_MEM {
-      return sdata_accept && mdata_valid;
-    } else {
-      return '0;
-    }
+    return PKG::IS_MEM && sdata_accept && mdata_valid;
   }
 
+  #[inline]
   function mdata_last_ack() -> logic {
     return mdata_ack() && mdata_last;
   }
 
+  #[inline]
   function get_mlength_unpacked() -> PKG::pzcorebus_mlength_unpacked {
     return pzcorebus_utils_pkg::<PKG>::get_mlength_unpacked(mcmd, mlength);
   }
 
+  #[inline]
   function get_mlength_aligned() -> PKG::pzcorebus_mlength_unpacked {
     return pzcorebus_utils_pkg::<PKG>::get_mlength_aligned(mcmd, maddr, mlength);
   }
 
+  #[inline]
   function get_mburst_length() -> PKG::pzcorebus_mburst_length {
     return pzcorebus_utils_pkg::<PKG>::get_mburst_length(mcmd, maddr, mlength);
   }
@@ -468,41 +489,39 @@ pub interface pzcorebus_sresp_if::<PKG: pzcorebus_proto_pkg> {
     }
   }
 
+  #[inline]
   function is_sresp_no_data() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_sresp_no_data(sresp);
   }
 
+  #[inline]
   function is_sresp_with_data() -> logic {
     return pzcorebus_utils_pkg::<PKG>::is_sresp_with_data(sresp);
   }
 
+  #[inline]
   function sresp_ack() -> logic {
     return mresp_accept && sresp_valid;
   }
 
+  #[inline]
   function sresp_no_data_ack() -> logic {
     return sresp_ack() && is_sresp_no_data();
   }
 
+  #[inline]
   function sresp_with_data_ack() -> logic {
     return sresp_ack() && is_sresp_with_data();
   }
 
+  #[inline]
   function sresp_last_ack() -> logic {
-    if PKG::IS_MEM {
-      return sresp_ack() && sresp_last[0];
-    } else {
-      return sresp_ack();
-    }
+    return ((!PKG::IS_MEM) || sresp_last[0]) && sresp_ack();
   }
 
+  #[inline]
   function sresp_sublast_ack() -> logic {
-    const FLAG_POS: u16 = $bits(PKG::pzcorebus_sresp_last) - 1;
-    if PKG::IS_MEM {
-      return sresp_ack() && sresp_last[FLAG_POS];
-    } else {
-      return sresp_ack();
-    }
+    return ((!PKG::IS_MEM) || (sresp_last[$bits(PKG::pzcorebus_sresp_last) - 1])) && sresp_ack();
   }
 
 //--------------------------------------------------------------
