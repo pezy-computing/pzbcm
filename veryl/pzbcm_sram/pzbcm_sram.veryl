@@ -109,6 +109,7 @@ pub module pzbcm_sram::<PKG: pzbcm_sram_proto_pkg>#(
       }
 
       inst u_sram_wrapper: SRAM_WRAPPER #(
+        WORDS           : RAM_WORDS        ,
         DATA_WIDTH      : DATA_WIDTH       ,
         POINTER_WIDTH   : RAM_POINTER_WIDTH,
         N_PORT          : 2                ,
