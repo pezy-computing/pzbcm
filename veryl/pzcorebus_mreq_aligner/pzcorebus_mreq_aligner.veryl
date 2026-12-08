@@ -46,15 +46,18 @@ pub module pzcorebus_mreq_aligner::<PKG: pzcorebus_proto_pkg> #(
     master_if   : mreq_if[1]   ,
   );
 
-  inst u_sresp_fifo: pzcorebus_sresp_fifo::<PKG> #(
-    SRESP_VALID: SLAVE_FIFO            ,
-    SRESP_DEPTH: SLAVE_FIFO_SRESP_DEPTH,
-  )(
-    i_clk    : i_clk      ,
-    i_rst    : i_rst      ,
-    slave_if : sresp_if[0],
-    master_if: sresp_if[1],
-  );
+  if SLAVE_FIFO :g_slave_fifo {
+    inst u_sresp_fifo: pzcorebus_sresp_fifo::<PKG> #(
+      SRESP_DEPTH: SLAVE_FIFO_SRESP_DEPTH,
+    )(
+      i_clk    : i_clk      ,
+      i_rst    : i_rst      ,
+      slave_if : sresp_if[0],
+      master_if: sresp_if[1],
+    );
+  } else {
+    connect sresp_if[0].slave_sresp <> sresp_if[1].master_sresp;
+  }
 
   always_comb {
     mreq_if[1].slave_mreq <> master_if;
