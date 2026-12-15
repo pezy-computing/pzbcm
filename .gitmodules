@@ -1,0 +1,4 @@
+[submodule "veryl/submodules/pztb-core"]
+	path = veryl/submodules/pztb-core
+	url = ../pztb-core.git
+	branch = verald-pzcorebus
