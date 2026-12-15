@@ -1,6 +1,6 @@
 # pzcorebus 資料
 
-pzcorebus は、PEZY Computing のオンチップバスです。この資料は、Veryl 版（`veryl/` 以下）を対象に、プロトコルの仕様と、interface・package・各モジュールの使い方をまとめます。
+pzcorebus は、PEZY Computing のオンチップバスです。この資料は、Veryl 版（`veryl/rtl/` 以下）を対象に、プロトコルの仕様と、interface・package・各モジュールの使い方をまとめます。
 
 ## プロトコルと interface
 

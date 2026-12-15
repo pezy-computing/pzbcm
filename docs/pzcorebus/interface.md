@@ -1,6 +1,6 @@
 # pzcorebus の interface と package の使い方
 
-Veryl 版の pzcorebus（`veryl/pzcorebus_common`）で、バスを定義して接続する方法をまとめます。
+Veryl 版の pzcorebus（`veryl/rtl/pzcorebus_common`）で、バスを定義して接続する方法をまとめます。
 信号の意味と規則は [protocol.md](protocol.md) を参照してください。
 
 ## 目次

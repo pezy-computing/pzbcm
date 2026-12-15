@@ -1,6 +1,6 @@
 # pzcorebus の既知の不具合
 
-Veryl 版の pzcorebus（`veryl/` 以下）の RTL で見つかった不具合です。各モジュールの資料（[modules/](modules/)）には本来の動作を書き、現在の RTL との違いはここにまとめます。
+Veryl 版の pzcorebus（`veryl/rtl/` 以下）の RTL で見つかった不具合です。各モジュールの資料（[modules/](modules/)）には本来の動作を書き、現在の RTL との違いはここにまとめます。
 
 | No. | モジュール | 内容 | 状態 |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Veryl 版の pzcorebus（`veryl/` 以下）の RTL で見つかった不具合�
 
 ## 1. pzcorebus_downsizer：ライトデータのビート数が多くなる
 
-**箇所**：`veryl/pzcorebus_downsizer/pzcorebus_downsizer_request_path.veryl` の `get_initial_mlength_count`（58〜66 行目）
+**箇所**：`veryl/rtl/pzcorebus_downsizer/pzcorebus_downsizer_request_path.veryl` の `get_initial_mlength_count`（58〜66 行目）
 
 ```veryl
 return pzcorebus_utils_pkg::<SLAVE_PKG>::get_mlength_aligned(mcmd.mcmd, mcmd.maddr, mcmd.mlength);
@@ -54,7 +54,7 @@ return pzcorebus_utils_pkg::<MASTER_PKG>::get_mlength_aligned(mcmd.mcmd, mcmd.ma
 
 ## 2. pzcorebus_1_to_m_switch：SELECT_LSB の既定値が誤っている
 
-**箇所**：`veryl/pzcorebus_switch/pzcorebus_1_to_m_switch.veryl`（9 行目）、`pzcorebus_mreq_1_to_m_switch.veryl` の `SELECT_LSB`
+**箇所**：`veryl/rtl/pzcorebus_switch/pzcorebus_1_to_m_switch.veryl`（9 行目）、`pzcorebus_mreq_1_to_m_switch.veryl` の `SELECT_LSB`
 
 ```veryl
 param SELECT_LSB: u32 = PKG::BUS_CONFIG.id_width - SELECT_WIDTH,
@@ -68,7 +68,7 @@ param SELECT_LSB: u32 = PKG::BUS_CONFIG.id_width - SELECT_WIDTH,
 
 ## 3. pzcorebus_downsizer：レーン番号の更新に古い値を使う
 
-**箇所**：`veryl/pzcorebus_downsizer/pzcorebus_downsizer_request_path.veryl` の `always_ff`（45〜56 行目）
+**箇所**：`veryl/rtl/pzcorebus_downsizer/pzcorebus_downsizer_request_path.veryl` の `always_ff`（45〜56 行目）
 
 ```veryl
 } else if master_if.mdata_ack() {
@@ -94,7 +94,7 @@ param SELECT_LSB: u32 = PKG::BUS_CONFIG.id_width - SELECT_WIDTH,
 
 ## 4. pzcorebus_csrbus_adapter：バイトイネーブルがすべて 0 の WRITE_NP にレスポンスが返らない
 
-**箇所**：`veryl/pzcorebus_csrbus_adapter/pzcorebus_csrbus_adapter.veryl`
+**箇所**：`veryl/rtl/pzcorebus_csrbus_adapter/pzcorebus_csrbus_adapter.veryl`
 
 - 191〜199 行目：バイトイネーブルが 0 のユニットは、CSR アクセスを出さずに読み飛ばす（`write_data_inactive`）
 - 225〜231 行目：出した CSR アクセスの数を `sresp_count` として記録する
@@ -114,7 +114,7 @@ return (!empty) && (sresp_count >: 0) && (length_count == sresp_count);
 
 ## 5. pzcorebus_csrbus_adapter：mresp_accept を待たずにレスポンスを取り下げる
 
-**箇所**：`veryl/pzcorebus_csrbus_adapter/pzcorebus_csrbus_adapter.veryl`
+**箇所**：`veryl/rtl/pzcorebus_csrbus_adapter/pzcorebus_csrbus_adapter.veryl`
 
 ```veryl
 // 224〜231 行目：CSR アクセスの数は、最後のユニットを処理したとき（読み飛ばしを含む）に push
@@ -138,7 +138,7 @@ slicer_if.sresp_valid = csrbus_if.sresp_valid || sresp_valid[2];
 
 ## 6. pzcorebus_csrbus_adapter：ignore_response を 1 つ前のコマンドの i_force_np_write から作る
 
-**箇所**：`veryl/pzcorebus_csrbus_adapter/pzcorebus_csrbus_adapter.veryl`
+**箇所**：`veryl/rtl/pzcorebus_csrbus_adapter/pzcorebus_csrbus_adapter.veryl`
 
 ```veryl
 // 147〜149 行目：WRITE → WRITE_NP の置き換えは、受け付けるコマンドの値
@@ -164,7 +164,7 @@ WRITE: { info.ignore_response = sideband_info.force_np_write; }
 
 ## 7. pzcorebus_dummy_slave：MESSAGE_NP を受けると止まる
 
-**箇所**：`veryl/pzcorebus_dummy/pzcorebus_dummy_slave.veryl`（メモリバスの場合）
+**箇所**：`veryl/rtl/pzcorebus_dummy/pzcorebus_dummy_slave.veryl`（メモリバスの場合）
 
 ```veryl
 // 92〜102 行目
@@ -195,7 +195,7 @@ sresp_valid[1] = bus_if.is_mcmd_no_data();   // READ と MESSAGE_NP はすぐ、
 
 ## 8. pzcorebus_dummy_slave：ATOMIC_NP にライトデータを受け取る前に応答する
 
-**箇所**：`veryl/pzcorebus_dummy/pzcorebus_dummy_slave.veryl`（114〜128 行目）
+**箇所**：`veryl/rtl/pzcorebus_dummy/pzcorebus_dummy_slave.veryl`（114〜128 行目）
 
 ```veryl
 } else if bus_if.mcmd_non_posted_ack() {
@@ -211,7 +211,7 @@ sresp_valid[1] = bus_if.is_mcmd_no_data();   // READ と MESSAGE_NP はすぐ、
 
 ## 9. pzcorebus_mreq_packer：そろったバーストの数のカウンタがあふれる
 
-**箇所**：`veryl/pzcorebus_mreq_packer/pzcorebus_mreq_packer.veryl`（72〜100 行目、128〜131 行目）
+**箇所**：`veryl/rtl/pzcorebus_mreq_packer/pzcorebus_mreq_packer.veryl`（72〜100 行目、128〜131 行目）
 
 ```veryl
 const WRITE_REQ_COUNT_WIDTH: u16 = $clog2(MCMD_DEPTH + 1);
@@ -239,7 +239,7 @@ write_ready = (write_command_done || bus_if[1].mcmd_with_data_valid())
 
 ## 10. pzcorebus_upsizer：使われない CSR 用の分岐が残っている
 
-**箇所**：`veryl/pzcorebus_upsizer/pzcorebus_upsizer.veryl`（27〜52 行目）
+**箇所**：`veryl/rtl/pzcorebus_upsizer/pzcorebus_upsizer.veryl`（27〜52 行目）
 
 ```veryl
 if SLAVE_PKG::IS_MEM :g_aligner {
@@ -260,7 +260,7 @@ if SLAVE_PKG::IS_MEM :g_aligner {
 
 ## 11. pzcorebus_slicer：リクエストとレスポンスの段の番号がそろわない
 
-**箇所**：`veryl/pzcorebus_slicer/pzcorebus_slicer.veryl`（48〜60 行目、103〜118 行目）、`veryl/pzcorebus_slicer/pzcorebus_bundled_slicer.veryl`（41 行目、59 行目）。SV 版の `pzcorebus_slicer.sv`・`pzcorebus_bundled_slicer.sv` も同じです。
+**箇所**：`veryl/rtl/pzcorebus_slicer/pzcorebus_slicer.veryl`（48〜60 行目、103〜118 行目）、`veryl/rtl/pzcorebus_slicer/pzcorebus_bundled_slicer.veryl`（41 行目、59 行目）。SV 版の `pzcorebus_slicer.sv`・`pzcorebus_bundled_slicer.sv` も同じです。
 
 ```veryl
 // MCMD（入力がスレーブ側）
