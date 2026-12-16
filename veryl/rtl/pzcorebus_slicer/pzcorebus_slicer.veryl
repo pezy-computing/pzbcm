@@ -104,7 +104,7 @@ pub module pzcorebus_slicer::<PKG: pzcorebus_proto_pkg>#(
     inst u_slicer: $std::slicer #(
       TYPE           : PKG::pzcorebus_packed_sresp,
       STAGES         : SRESP_STAGES               ,
-      ASCENDING_ORDER: ASCENDING_ORDER            ,
+      ASCENDING_ORDER: !ASCENDING_ORDER           ,
       FULL_BANDWIDTH : FULL_BANDWIDTH             ,
       DISABLE_MBFF   : DISABLE_MBFF               ,
       USE_RESET      : USE_RESET                  ,

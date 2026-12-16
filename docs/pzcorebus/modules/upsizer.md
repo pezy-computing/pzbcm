@@ -45,7 +45,7 @@
 
 **プロファイル**
 
-- 現在の RTL は CSR の `SLAVE_PKG` を指定してもエラーにならず、正しく変換しない回路ができます（[既知の不具合 10](../known_issues.md#10-pzcorebus_upsizer使われない-csr-用の分岐が残っている)）。
+- MEMORY_H 以外の `SLAVE_PKG`・`MASTER_PKG` を指定してもエラーにはなりません。正しく変換しない回路ができます。
 
 **コマンド（MCMD）**
 

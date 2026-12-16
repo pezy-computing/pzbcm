@@ -120,7 +120,7 @@ pub module pzcorebus_dummy_slave::<PKG: pzcorebus_proto_pkg> #(
           sresp_valid[1] = false;
         } else if bus_if.mcmd_non_posted_ack() {
           sresp_valid[0] = true;
-          sresp_valid[1] = bus_if.is_mcmd_with_response_data();
+          sresp_valid[1] = bus_if.is_mcmd_no_data();
         } else if bus_if.mdata_last_ack() {
           sresp_valid[0] = sresp_valid[0];
           sresp_valid[1] = sresp_valid[0];
@@ -249,7 +249,7 @@ pub module pzcorebus_dummy_slave::<PKG: pzcorebus_proto_pkg> #(
     end_index   = start_index + (sresp_size as PKG::pzcorebus_sresp_offset);
     for i in 0..$bits(PKG::pzcorebus_sresp_uniten) {
       let index: PKG::pzcorebus_sresp_offset = i as PKG::pzcorebus_sresp_offset;
-      uniten[i] = (index >= start_index) && (index <: end_index);
+      uniten[i] = (index >= start_index) && ((index <: end_index) || (start_index >= end_index));
     }
 
     return uniten;

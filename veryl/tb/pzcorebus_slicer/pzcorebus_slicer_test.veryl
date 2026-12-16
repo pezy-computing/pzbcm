@@ -1,0 +1,124 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// A slicer of `PKG`'s bus, between the testbench's VIP buses.
+module pzcorebus_slicer_dut::<PKG: pzcorebus_proto_pkg> #(
+  param STAGES: u32 = 1,
+) (
+  i_clk        : input   clock                      ,
+  i_rst        : input   reset                      ,
+  slave_vip_if : modport pzvip::pzcorebus_if::slave ,
+  master_vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  inst slave_if : pzcorebus_if::<PKG>;
+  inst master_if: pzcorebus_if::<PKG>;
+
+  inst u_slave_bridge: pzcorebus_vip_master_bridge::<PKG> (
+    vip_if: slave_vip_if,
+    dut_if: slave_if    ,
+  );
+
+  inst u_dut: pzcorebus_slicer::<PKG> #(
+    STAGES: STAGES,
+  ) (
+    i_clk    : i_clk    ,
+    i_rst    : i_rst    ,
+    slave_if : slave_if ,
+    master_if: master_if,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<PKG> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: master_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// A slicer of each bus of `pzcorebus_tb_bus_pkg`, tested at once: the
+/// `i`th VIP master and slave are on the `i`th bus.
+#[testbench]
+module pzcorebus_slicer_tb #(
+  param STAGES: u32 = 1,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [BUSES];
+  inst master_vip_if: pzvip::pzcorebus_if [BUSES];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS       : BUSES      ,
+    SLAVES        : BUSES      ,
+    MASTER_CONFIGS: BUS_CONFIGS,
+    SLAVE_CONFIGS : BUS_CONFIGS,
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_csr: pzcorebus_slicer_dut::<CSR> #(
+    STAGES: STAGES,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[0] ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst u_memory_l: pzcorebus_slicer_dut::<MEMORY_L> #(
+    STAGES: STAGES,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[1] ,
+    master_vip_if: master_vip_if[1],
+  );
+
+  inst u_memory_h: pzcorebus_slicer_dut::<MEMORY_H> #(
+    STAGES: STAGES,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[2] ,
+    master_vip_if: master_vip_if[2],
+  );
+}
+
+#[test(pzcorebus_slicer_random_test)]
+module pzcorebus_slicer_random_test {
+  inst u: pzcorebus_slicer_tb (
+    test_name: "PassThroughRandom",
+  );
+}
+
+#[test(pzcorebus_slicer_random_delay_test)]
+module pzcorebus_slicer_random_delay_test {
+  inst u: pzcorebus_slicer_tb (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_slicer_random_data_first_test)]
+module pzcorebus_slicer_random_data_first_test {
+  inst u: pzcorebus_slicer_tb (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_slicer_random_response_interleaving_test)]
+module pzcorebus_slicer_random_response_interleaving_test {
+  inst u: pzcorebus_slicer_tb (
+    test_name: "PassThroughRandomResponseInterleaving",
+  );
+}

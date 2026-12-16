@@ -1,0 +1,91 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+module pzcorebus_mreq_packer_fifo::<
+  BUS_PKG : pzcorebus_proto_pkg ,
+  SRAM_PKG: pzbcm_sram_proto_pkg,
+> #(
+  param MCMD_DEPTH: u32 = 2,
+)(
+  i_clk             : input   clock                               ,
+  i_rst             : input   reset                               ,
+  i_clear           : input   logic                               ,
+  o_empty           : output  logic<2>                            ,
+  o_full            : output  logic<2>                            ,
+  i_sram_config     : input   SRAM_PKG::SRAM_CONFIG_TYPE          ,
+  i_mdata_acceptable: input   logic                               ,
+  slave_if          : modport pzcorebus_if::<BUS_PKG>::slave_mreq ,
+  master_if         : modport pzcorebus_if::<BUS_PKG>::master_mreq,
+) {
+  var empty        : logic<3>                       ;
+  var full         : logic<3>                       ;
+  var s_mcmd       : BUS_PKG::pzcorebus_packed_mcmd ;
+  var m_mcmd       : BUS_PKG::pzcorebus_packed_mcmd ;
+  var s_mdata_valid: logic                          ;
+  var s_mdata      : BUS_PKG::pzcorebus_packed_mdata;
+  var m_mdata      : BUS_PKG::pzcorebus_packed_mdata;
+
+  always_comb {
+    o_empty = empty[1:0];
+    o_full  = full[1:0];
+  }
+
+  always_comb {
+    slave_if.scmd_accept = !full[0];
+    s_mcmd               = slave_if.get_packed_mcmd();
+
+    if i_mdata_acceptable || !slave_if.mdata_last {
+      slave_if.sdata_accept = !full[2];
+      s_mdata_valid         = slave_if.mdata_valid;
+    } else {
+      slave_if.sdata_accept = false;
+      s_mdata_valid         = false;
+    }
+    s_mdata = slave_if.get_packed_mdata();
+  }
+
+  always_comb {
+    master_if.mcmd_valid = !empty[0];
+    master_if.put_packed_mcmd(m_mcmd);
+
+    master_if.mdata_valid = !empty[2];
+    master_if.put_packed_mdata(m_mdata);
+  }
+
+  inst u_mcmd_fifo: $std::fifo #(
+    TYPE : BUS_PKG::pzcorebus_packed_mcmd,
+    DEPTH: MCMD_DEPTH                    ,
+  )(
+    i_clk        : i_clk                ,
+    i_rst        : i_rst                ,
+    i_clear      : i_clear              ,
+    o_empty      : empty[0]             ,
+    o_almost_full: _                    ,
+    o_full       : full[0]              ,
+    o_word_count : _                    ,
+    i_push       : slave_if.mcmd_valid  ,
+    i_data       : s_mcmd               ,
+    i_pop        : master_if.scmd_accept,
+    o_data       : m_mcmd               ,
+  );
+
+  inst u_mdata_fifo: pzbcm_sram_fifo::<SRAM_PKG> #(
+    TYPE: BUS_PKG::pzcorebus_packed_mdata,
+  )(
+    i_clk             : i_clk                 ,
+    i_rst             : i_rst                 ,
+    i_clear           : i_clear               ,
+    i_sram_config     : i_sram_config         ,
+    o_empty           : empty[2]              ,
+    o_completely_empty: empty[1]              ,
+    o_almost_full     : _                     ,
+    o_full            : full[2]               ,
+    o_completely_full : full[1]               ,
+    i_push            : s_mdata_valid         ,
+    i_data            : s_mdata               ,
+    i_pop             : master_if.sdata_accept,
+    o_data            : m_mdata               ,
+  );
+}

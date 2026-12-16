@@ -1,0 +1,203 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// A dummy slave on the bus `PKG`: its slave port on a VIP master, through
+/// a bridge. Its `SDATA` is `SDATA_WORD` over the data width.
+module pzcorebus_dummy_slave_dut::<PKG: pzcorebus_proto_pkg> #(
+  param TIE_OFF     : bbool     = false,
+  param SERROR      : bbool     = true ,
+  param CUSTOM_SDATA: bbool     = false,
+  param SDATA_WORD  : logic<32> = 0    ,
+) (
+  i_clk       : input   clock                     ,
+  i_rst       : input   reset                     ,
+  slave_vip_if: modport pzvip::pzcorebus_if::slave,
+) {
+  const SDATA: PKG::pzcorebus_sdata = {SDATA_WORD repeat PKG::BUS_CONFIG.data_width / 32} as PKG::pzcorebus_sdata;
+
+  inst dut_if: pzcorebus_if::<PKG>;
+
+  inst u_bridge: pzcorebus_vip_master_bridge::<PKG> (
+    vip_if: slave_vip_if,
+    dut_if: dut_if      ,
+  );
+
+  inst u_dut: pzcorebus_dummy_slave::<PKG> #(
+    TIE_OFF     : TIE_OFF     ,
+    SERROR      : SERROR      ,
+    CUSTOM_SDATA: CUSTOM_SDATA,
+    SDATA       : SDATA       ,
+  ) (
+    i_clk   : i_clk ,
+    i_rst   : i_rst ,
+    slave_if: dut_if,
+  );
+}
+
+/// Dummy slaves on a CSR, a MEMORY_L and a MEMORY_H bus, tested at once:
+/// the `i`th VIP master on the `i`th; the VIP slave is idle. The tests of
+/// `SERROR: false` and `CUSTOM_SDATA: true` are run with the spec
+/// `CustomResponse` (`test.rs`), whose `CUSTOM_SDATA_WORD` is their
+/// `SDATA_WORD`.
+#[testbench]
+module pzcorebus_dummy_slave_tb #(
+  param TIE_OFF     : bbool     = false,
+  param SERROR      : bbool     = true ,
+  param CUSTOM_SDATA: bbool     = false,
+  param SDATA_WORD  : logic<32> = 0    ,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const DUTS          : u32                                           = 3;
+  const MASTER_CONFIGS: pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{
+    CSR::BUS_CONFIG, MEMORY_L::BUS_CONFIG, MEMORY_H::BUS_CONFIG
+  };
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [DUTS];
+  inst master_vip_if: pzvip::pzcorebus_if [1];
+
+  // No DUT's master port: the VIP slave the common testbench has at least
+  // is left idle.
+  always_comb {
+    master_vip_if[0].mcmd_valid   = '0;
+    master_vip_if[0].mcmd         = pzvip::pzcorebus_pkg::command::NULL;
+    master_vip_if[0].mid          = '0;
+    master_vip_if[0].maddr        = '0;
+    master_vip_if[0].mlength      = '0;
+    master_vip_if[0].mparam       = '0;
+    master_vip_if[0].minfo        = '0;
+    master_vip_if[0].mdata_valid  = '0;
+    master_vip_if[0].mdata        = '0;
+    master_vip_if[0].mdata_byteen = '0;
+    master_vip_if[0].mdata_last   = '0;
+    master_vip_if[0].mresp_accept = '1;
+  }
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS       : DUTS          ,
+    SLAVES        : 1             ,
+    MASTER_CONFIGS: MASTER_CONFIGS,
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_csr: pzcorebus_dummy_slave_dut::<CSR> #(
+    TIE_OFF     : TIE_OFF     ,
+    SERROR      : SERROR      ,
+    CUSTOM_SDATA: CUSTOM_SDATA,
+    SDATA_WORD  : SDATA_WORD  ,
+  ) (
+    i_clk       : clk            ,
+    i_rst       : rst            ,
+    slave_vip_if: slave_vip_if[0],
+  );
+
+  inst u_memory_l: pzcorebus_dummy_slave_dut::<MEMORY_L> #(
+    TIE_OFF     : TIE_OFF     ,
+    SERROR      : SERROR      ,
+    CUSTOM_SDATA: CUSTOM_SDATA,
+    SDATA_WORD  : SDATA_WORD  ,
+  ) (
+    i_clk       : clk            ,
+    i_rst       : rst            ,
+    slave_vip_if: slave_vip_if[1],
+  );
+
+  inst u_memory_h: pzcorebus_dummy_slave_dut::<MEMORY_H> #(
+    TIE_OFF     : TIE_OFF     ,
+    SERROR      : SERROR      ,
+    CUSTOM_SDATA: CUSTOM_SDATA,
+    SDATA_WORD  : SDATA_WORD  ,
+  ) (
+    i_clk       : clk            ,
+    i_rst       : rst            ,
+    slave_vip_if: slave_vip_if[2],
+  );
+}
+
+#[test(pzcorebus_dummy_slave_random_test)]
+module pzcorebus_dummy_slave_random_test {
+  inst u: pzcorebus_dummy_slave_tb (
+    test_name: "DummySlaveRandom",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_random_delay_test)]
+module pzcorebus_dummy_slave_random_delay_test {
+  inst u: pzcorebus_dummy_slave_tb (
+    test_name: "DummySlaveRandomDelay",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_random_data_first_test)]
+module pzcorebus_dummy_slave_random_data_first_test {
+  inst u: pzcorebus_dummy_slave_tb (
+    test_name: "DummySlaveRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_message_np_test)]
+module pzcorebus_dummy_slave_message_np_test {
+  inst u: pzcorebus_dummy_slave_tb (
+    test_name: "DummySlaveMessageNp",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_with_data_np_delay_test)]
+module pzcorebus_dummy_slave_with_data_np_delay_test {
+  inst u: pzcorebus_dummy_slave_tb (
+    test_name: "DummySlaveWithDataNpDelay",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_custom_response_random_test)]
+module pzcorebus_dummy_slave_custom_response_random_test {
+  inst u: pzcorebus_dummy_slave_tb #(
+    SERROR      : false        ,
+    CUSTOM_SDATA: true         ,
+    SDATA_WORD  : 32'h1234_5678,
+  ) (
+    test_name: "DummySlaveCustomResponseRandom",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_custom_response_random_delay_test)]
+module pzcorebus_dummy_slave_custom_response_random_delay_test {
+  inst u: pzcorebus_dummy_slave_tb #(
+    SERROR      : false        ,
+    CUSTOM_SDATA: true         ,
+    SDATA_WORD  : 32'h1234_5678,
+  ) (
+    test_name: "DummySlaveCustomResponseRandomDelay",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_tie_off_posted_random_test)]
+module pzcorebus_dummy_slave_tie_off_posted_random_test {
+  inst u: pzcorebus_dummy_slave_tb #(
+    TIE_OFF: true,
+  ) (
+    test_name: "DummySlavePostedRandom",
+  );
+}
+
+#[test(pzcorebus_dummy_slave_tie_off_posted_random_delay_test)]
+module pzcorebus_dummy_slave_tie_off_posted_random_delay_test {
+  inst u: pzcorebus_dummy_slave_tb #(
+    TIE_OFF: true,
+  ) (
+    test_name: "DummySlavePostedRandomDelay",
+  );
+}

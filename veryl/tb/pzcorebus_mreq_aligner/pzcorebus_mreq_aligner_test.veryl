@@ -1,0 +1,202 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// An aligner of `PKG`'s bus, between the testbench's VIP buses.
+module pzcorebus_mreq_aligner_dut::<PKG: pzcorebus_proto_pkg> #(
+  param WAIT_FOR_DATA          : bbool = false,
+  param THROUGH_NO_DATA_COMMAND: bbool = false,
+  param SLAVE_FIFO             : bbool = false,
+) (
+  i_clk        : input   clock                      ,
+  i_rst        : input   reset                      ,
+  slave_vip_if : modport pzvip::pzcorebus_if::slave ,
+  master_vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  inst slave_if : pzcorebus_if::<PKG>;
+  inst master_if: pzcorebus_if::<PKG>;
+
+  inst u_slave_bridge: pzcorebus_vip_master_bridge::<PKG> (
+    vip_if: slave_vip_if,
+    dut_if: slave_if    ,
+  );
+
+  inst u_dut: pzcorebus_mreq_aligner::<PKG> #(
+    WAIT_FOR_DATA          : WAIT_FOR_DATA          ,
+    THROUGH_NO_DATA_COMMAND: THROUGH_NO_DATA_COMMAND,
+    SLAVE_FIFO             : SLAVE_FIFO             ,
+  ) (
+    i_clk    : i_clk    ,
+    i_rst    : i_rst    ,
+    slave_if : slave_if ,
+    master_if: master_if,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<PKG> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: master_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// Aligners of a MEMORY_L and a MEMORY_H bus (an aligner takes no CSR
+/// bus), tested at once: the `i`th VIP master and slave are on the `i`th
+/// bus. `AlignerAssertions` (`assertions.rs`) checks the alignment on the
+/// aligners' master ports, given the parameters as its options.
+#[testbench]
+module pzcorebus_mreq_aligner_tb #(
+  param WAIT_FOR_DATA          : bbool = false,
+  param THROUGH_NO_DATA_COMMAND: bbool = false,
+  param SLAVE_FIFO             : bbool = false,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const DUTS   : u32                                           = 2;
+  const CONFIGS: pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{MEMORY_L::BUS_CONFIG, MEMORY_H::BUS_CONFIG};
+  // `AlignerAssertions`' options (`ALIGNER_WAIT_FOR_DATA`,
+  // `ALIGNER_THROUGH_NO_DATA_COMMAND`).
+  const OPTIONS: u32 = (if WAIT_FOR_DATA ? 1 : 0) | (if THROUGH_NO_DATA_COMMAND ? 2 : 0);
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [DUTS];
+  inst master_vip_if: pzvip::pzcorebus_if [DUTS];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS                : DUTS               ,
+    SLAVES                 : DUTS               ,
+    MASTER_CONFIGS         : CONFIGS            ,
+    SLAVE_CONFIGS          : CONFIGS            ,
+    SLAVE_ASSERTIONS       : "AlignerAssertions",
+    SLAVE_ASSERTION_OPTIONS: OPTIONS            ,
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_memory_l: pzcorebus_mreq_aligner_dut::<MEMORY_L> #(
+    WAIT_FOR_DATA          : WAIT_FOR_DATA          ,
+    THROUGH_NO_DATA_COMMAND: THROUGH_NO_DATA_COMMAND,
+    SLAVE_FIFO             : SLAVE_FIFO             ,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[0] ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst u_memory_h: pzcorebus_mreq_aligner_dut::<MEMORY_H> #(
+    WAIT_FOR_DATA          : WAIT_FOR_DATA          ,
+    THROUGH_NO_DATA_COMMAND: THROUGH_NO_DATA_COMMAND,
+    SLAVE_FIFO             : SLAVE_FIFO             ,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[1] ,
+    master_vip_if: master_vip_if[1],
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_random_test)]
+module pzcorebus_mreq_aligner_random_test {
+  inst u: pzcorebus_mreq_aligner_tb (
+    test_name: "PassThroughRandom",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_random_delay_test)]
+module pzcorebus_mreq_aligner_random_delay_test {
+  inst u: pzcorebus_mreq_aligner_tb (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_random_data_first_test)]
+module pzcorebus_mreq_aligner_random_data_first_test {
+  inst u: pzcorebus_mreq_aligner_tb (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_random_response_interleaving_test)]
+module pzcorebus_mreq_aligner_random_response_interleaving_test {
+  inst u: pzcorebus_mreq_aligner_tb (
+    test_name: "PassThroughRandomResponseInterleaving",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_wait_for_data_random_delay_test)]
+module pzcorebus_mreq_aligner_wait_for_data_random_delay_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    WAIT_FOR_DATA: true,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_wait_for_data_random_data_first_test)]
+module pzcorebus_mreq_aligner_wait_for_data_random_data_first_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    WAIT_FOR_DATA: true,
+  ) (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_through_no_data_command_random_delay_test)]
+module pzcorebus_mreq_aligner_through_no_data_command_random_delay_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    THROUGH_NO_DATA_COMMAND: true,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_through_no_data_command_random_data_first_test)]
+module pzcorebus_mreq_aligner_through_no_data_command_random_data_first_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    THROUGH_NO_DATA_COMMAND: true,
+  ) (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_slave_fifo_random_delay_test)]
+module pzcorebus_mreq_aligner_slave_fifo_random_delay_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    SLAVE_FIFO: true,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_all_options_random_delay_test)]
+module pzcorebus_mreq_aligner_all_options_random_delay_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    WAIT_FOR_DATA          : true,
+    THROUGH_NO_DATA_COMMAND: true,
+    SLAVE_FIFO             : true,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_aligner_all_options_random_data_first_test)]
+module pzcorebus_mreq_aligner_all_options_random_data_first_test {
+  inst u: pzcorebus_mreq_aligner_tb #(
+    WAIT_FOR_DATA          : true,
+    THROUGH_NO_DATA_COMMAND: true,
+    SLAVE_FIFO             : true,
+  ) (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}

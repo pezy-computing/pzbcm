@@ -1,0 +1,35 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// Helpers of the common testbench: the VIP's bus configuration made from
+/// pzbcm's.
+package pzcorebus_tb_pkg {
+  /// The VIP's configuration (`bus_params`) of a pzbcm bus.
+  function to_bus_params (
+    bus_config: input pzcorebus_common_pkg::pzcorebus_config,
+  ) -> pzvip::pzcorebus_pkg::bus_params {
+    var params: pzvip::pzcorebus_pkg::bus_params;
+
+    case bus_config.profile {
+      pzcorebus_common_pkg::pzcorebus_profile::CSR     : params.profile = pzvip::pzcorebus_pkg::bus_profile::CSR;
+      pzcorebus_common_pkg::pzcorebus_profile::MEMORY_L: params.profile = pzvip::pzcorebus_pkg::bus_profile::MEMORY_L;
+      default                                          : params.profile = pzvip::pzcorebus_pkg::bus_profile::MEMORY_H;
+    }
+    params.id_width             = bus_config.id_width;
+    params.address_width        = bus_config.address_width;
+    params.data_width           = bus_config.data_width;
+    params.unit_data_width      = bus_config.unit_data_width;
+    params.max_data_width       = bus_config.max_data_width;
+    params.use_byte_enable      = bus_config.use_byte_enable;
+    params.max_length           = bus_config.max_length;
+    params.atomic_command_width = bus_config.atomic_command_width;
+    params.message_code_width   = bus_config.message_code_width;
+    params.request_info_width   = bus_config.request_info_width;
+    params.response_info_width  = bus_config.response_info_width;
+    params.response_boundary    = bus_config.response_boundary;
+    return params;
+  }
+}

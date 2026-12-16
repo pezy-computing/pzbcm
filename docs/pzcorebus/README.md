@@ -8,7 +8,6 @@ pzcorebus は、PEZY Computing のオンチップバスです。この資料は�
 |---|---|
 | [protocol.md](protocol.md) | プロトコルの仕様：プロファイル、チャネル、信号、コマンド、長さ、ライトデータ、レスポンス |
 | [interface.md](interface.md) | `pzcorebus_pkg`、`pzcorebus_if` などの使い方 |
-| [known_issues.md](known_issues.md) | RTL の既知の不具合 |
 
 ## モジュール
 

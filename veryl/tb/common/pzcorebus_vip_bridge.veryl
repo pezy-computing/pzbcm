@@ -1,0 +1,139 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// Connects a VIP's master (the VIP's interface, at its largest widths) to
+/// a DUT's slave port (pzbcm's interface of `PKG`): the request is cut to
+/// the DUT's widths, and the response widened.
+module pzcorebus_vip_master_bridge::<PKG: pzcorebus_proto_pkg> (
+  vip_if: modport pzvip::pzcorebus_if::slave ,
+  dut_if: modport pzcorebus_if::<PKG>::master,
+) {
+  // Request
+  always_comb {
+    vip_if.scmd_accept  = dut_if.scmd_accept;
+    dut_if.mcmd_valid   = vip_if.mcmd_valid;
+    dut_if.mcmd         = vip_if.mcmd as PKG::pzcorebus_mcmd;
+    dut_if.mid          = vip_if.mid as PKG::pzcorebus_mid;
+    dut_if.maddr        = vip_if.maddr as PKG::pzcorebus_maddr;
+    dut_if.mlength      = vip_if.mlength as PKG::pzcorebus_mlength;
+    dut_if.mparam       = vip_if.mparam as PKG::pzcorebus_mparam;
+    dut_if.minfo        = vip_if.minfo as PKG::pzcorebus_minfo;
+    vip_if.sdata_accept = if PKG::IS_MEM ? dut_if.sdata_accept : '0;
+    dut_if.mdata_valid  = if PKG::IS_MEM ? vip_if.mdata_valid : '0;
+    dut_if.mdata        = vip_if.mdata as PKG::pzcorebus_mdata;
+    dut_if.mdata_byteen = if PKG::BUS_CONFIG.use_byte_enable ? vip_if.mdata_byteen as PKG::pzcorebus_mdata_byteen : '1;
+    dut_if.mdata_last   = if PKG::IS_MEM ? vip_if.mdata_last : '0;
+  }
+
+  // Response
+  always_comb {
+    dut_if.mresp_accept = vip_if.mresp_accept;
+    vip_if.sresp_valid  = dut_if.sresp_valid;
+    vip_if.sresp        = dut_if.sresp as pzvip::pzcorebus_pkg::response_type;
+    vip_if.sid          = dut_if.sid as pzvip::pzcorebus_pkg::id;
+    vip_if.serror       = dut_if.serror;
+    vip_if.sdata        = dut_if.sdata as pzvip::pzcorebus_pkg::data;
+    vip_if.sinfo        = dut_if.sinfo as pzvip::pzcorebus_pkg::response_info;
+    vip_if.sresp_uniten = dut_if.sresp_uniten as pzvip::pzcorebus_pkg::unit_enable;
+    vip_if.sresp_last   = dut_if.sresp_last as pzvip::pzcorebus_pkg::response_last;
+  }
+}
+
+/// Connects a DUT's master port (pzbcm's interface of `PKG`) to a VIP's
+/// slave (the VIP's interface, at its largest widths): the request is
+/// widened, and the response cut to the DUT's widths.
+///
+/// With `WAIT_FOR_MDATA_LAST` (on a memory bus), as the slave BFM's
+/// option of that name, the write data and its command are taken one
+/// access at a time: after a command with data, no command is accepted
+/// until its data's last beat; after write data's last beat come first,
+/// no data until its command. A request then reaches the VIP after the
+/// write before it has, so a read reads what the write wrote.
+module pzcorebus_vip_slave_bridge::<PKG: pzcorebus_proto_pkg> #(
+  param WAIT_FOR_MDATA_LAST: bbool = false,
+) (
+  i_clk : input   clock                      ,
+  i_rst : input   reset                      ,
+  dut_if: modport pzcorebus_if::<PKG>::slave ,
+  vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  // A command with data accepted, its data's last beat not yet; and the
+  // other way round.
+  var mcmd_done : logic;
+  var mdata_done: logic;
+
+  if WAIT_FOR_MDATA_LAST && PKG::IS_MEM :g_wait_for_mdata_last {
+    var mcmd_ack : logic;
+    var mdata_ack: logic;
+
+    always_comb {
+      mcmd_ack  = dut_if.mcmd_with_data_ack();
+      mdata_ack = dut_if.mdata_last_ack();
+    }
+
+    always_ff (i_clk, i_rst) {
+      if_reset {
+        mcmd_done  = '0;
+        mdata_done = '0;
+      } else if mcmd_ack || mdata_ack {
+        if mcmd_ack && !mcmd_done {
+          if !(mdata_done || mdata_ack) {
+            mcmd_done = '1;
+          }
+        } else if mcmd_done && mdata_ack {
+          mcmd_done = '0;
+        }
+
+        if mdata_ack && !mdata_done {
+          if !(mcmd_done || mcmd_ack) {
+            mdata_done = '1;
+          }
+        } else if mdata_done && mcmd_ack {
+          mdata_done = '0;
+        }
+      }
+    }
+  } else {
+    always_comb {
+      mcmd_done  = '0;
+      mdata_done = '0;
+    }
+  }
+
+  // Request
+  always_comb {
+    dut_if.scmd_accept  = vip_if.scmd_accept && !mcmd_done;
+    vip_if.mcmd_valid   = dut_if.mcmd_valid && !mcmd_done;
+    vip_if.mcmd         = dut_if.mcmd as pzvip::pzcorebus_pkg::command;
+    vip_if.mid          = dut_if.mid as pzvip::pzcorebus_pkg::id;
+    vip_if.maddr        = dut_if.maddr as pzvip::pzcorebus_pkg::address;
+    vip_if.mlength      = dut_if.mlength as pzvip::pzcorebus_pkg::length;
+    vip_if.mparam       = dut_if.mparam as pzvip::pzcorebus_pkg::request_param;
+    vip_if.minfo        = dut_if.minfo as pzvip::pzcorebus_pkg::request_info;
+    dut_if.sdata_accept = if PKG::IS_MEM ? vip_if.sdata_accept && !mdata_done : '0;
+    vip_if.mdata_valid  = if PKG::IS_MEM ? dut_if.mdata_valid && !mdata_done : '0;
+    vip_if.mdata        = dut_if.mdata as pzvip::pzcorebus_pkg::data;
+    vip_if.mdata_byteen = if PKG::BUS_CONFIG.use_byte_enable ?
+      dut_if.mdata_byteen as pzvip::pzcorebus_pkg::byte_enable
+    :
+      '0
+    ;
+    vip_if.mdata_last   = if PKG::IS_MEM ? dut_if.mdata_last : '0;
+  }
+
+  // Response
+  always_comb {
+    vip_if.mresp_accept = dut_if.mresp_accept;
+    dut_if.sresp_valid  = vip_if.sresp_valid;
+    dut_if.sresp        = vip_if.sresp as PKG::pzcorebus_sresp;
+    dut_if.sid          = vip_if.sid as PKG::pzcorebus_sid;
+    dut_if.serror       = vip_if.serror;
+    dut_if.sdata        = vip_if.sdata as PKG::pzcorebus_sdata;
+    dut_if.sinfo        = vip_if.sinfo as PKG::pzcorebus_sinfo;
+    dut_if.sresp_uniten = vip_if.sresp_uniten as PKG::pzcorebus_sresp_uniten;
+    dut_if.sresp_last   = vip_if.sresp_last as PKG::pzcorebus_sresp_last;
+  }
+}

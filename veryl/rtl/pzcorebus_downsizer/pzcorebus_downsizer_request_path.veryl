@@ -48,7 +48,7 @@ module pzcorebus_downsizer_request_path::<
       mdata_count[1]   = 0 as DATA_COUNT_WIDTH;
     } else if master_if.mdata_ack() {
       mlength_count[1] = mlength_count[0] - (DATA_SIZE as SLAVE_PKG::pzcorebus_mlength_unpacked);
-      mdata_count[1]   = mdata_count[1] + (1 as DATA_COUNT_WIDTH);
+      mdata_count[1]   = mdata_count[0] + (1 as DATA_COUNT_WIDTH);
     } else if slave_if.mcmd_with_data_ack() {
       mlength_count[1] = mlength_count[0];
       mdata_count[1]   = mdata_count[0];
@@ -59,9 +59,9 @@ module pzcorebus_downsizer_request_path::<
     mcmd: input SLAVE_PKG::pzcorebus_bundled_mcmd,
   ) -> SLAVE_PKG::pzcorebus_mlength_unpacked {
     if ALLIGNED_ACCESS_ONLY {
-      return pzcorebus_utils_pkg::<SLAVE_PKG>::get_mlength_unpacked(mcmd.mcmd, mcmd.mlength);
+      return pzcorebus_utils_pkg::<MASTER_PKG>::get_mlength_unpacked(mcmd.mcmd, mcmd.mlength);
     } else {
-      return pzcorebus_utils_pkg::<SLAVE_PKG>::get_mlength_aligned(mcmd.mcmd, mcmd.maddr, mcmd.mlength);
+      return pzcorebus_utils_pkg::<MASTER_PKG>::get_mlength_aligned(mcmd.mcmd, mcmd.maddr, mcmd.mlength);
     }
   }
 

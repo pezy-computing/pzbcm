@@ -69,5 +69,5 @@ pzcorebus の各チャネルにレジスタスライス（パイプラインレ�
 ## 動作
 
 - SRESP は `master_if` 側から `slave_if` 側へ流れます。
-- リクエストとレスポンスの両方を扱うモジュール（`pzcorebus_slicer`、`pzcorebus_bundled_slicer`）では、`ASCENDING_ORDER` を SRESP には反転して適用し、リクエスト（MCMD・MDATA）と同じ位置の段が同じ番号になるようにします。現在の RTL は SRESP にも反転せずに適用しています（[既知の不具合 11](../known_issues.md#11-pzcorebus_slicerリクエストとレスポンスの段の番号がそろわない)）。
+- リクエストとレスポンスの両方を扱うモジュール（`pzcorebus_slicer`、`pzcorebus_bundled_slicer`）では、`ASCENDING_ORDER` を SRESP には反転して適用し、リクエスト（MCMD・MDATA）と同じ位置の段が同じ番号になるようにします。
 - 配列版（`pzcorebus_mreq_array_slicer`、`pzcorebus_sresp_array_slicer`）と `pzcorebus_bundled_slicer` は、インターフェースごとに独立したスライスを置きます。パラメータは全インターフェースで共通です。

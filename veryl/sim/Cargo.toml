@@ -1,0 +1,38 @@
+[package]
+name = "pzbcm_tb"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# The testbench's sources are under `veryl/tb`, beside its Veryl files.
+[lib]
+path = "../tb/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Until this work settles, the checkout beside pzbcm (`~/workspace/veryl`).
+verald = { path = "../../../../veryl/verald/crates/verald" }
+pzvip-pzcorebus = { path = "../submodules/pztb-core/verald/pzvip/pzcorebus" }
+# The delays, `resize` and `IdPool`; the checkout beside pzbcm
+# (`~/workspace/veryl`) until this work settles, the VIP's too (below).
+verald-vip-common = { path = "../../../../veryl/verald-vip/common" }
+# The component derives refer to `::veryl_component`; the same version as
+# Verald's, the nightly's commit.
+veryl-component = { git = "https://github.com/veryl-lang/veryl", rev = "6e3ab8a" }
+
+# Standalone package.
+[workspace]
+
+# As the VIP's: verald-vip's `common`, which the VIP takes, patched to the
+# nightly's `veryl-component`.
+[patch."https://github.com/taichi-ishitani/veryl"]
+veryl-component = { git = "https://github.com/veryl-lang/veryl", rev = "6e3ab8a" }
+
+# The VIP and verald-vip take Verald from git: the same checkout as above.
+[patch."https://github.com/taichi-ishitani/verald"]
+verald = { path = "../../../../veryl/verald/crates/verald" }
+
+# The VIP takes verald-vip from git: the same checkout as above.
+[patch."https://github.com/taichi-ishitani/verald-vip"]
+verald-vip-common = { path = "../../../../veryl/verald-vip/common" }

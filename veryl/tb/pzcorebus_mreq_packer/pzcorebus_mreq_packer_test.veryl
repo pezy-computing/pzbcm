@@ -1,0 +1,240 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// The packers' write data FIFOs: SRAMs of a beat of MEMORY_L and MEMORY_H
+/// a word.
+package pzcorebus_mreq_packer_tb_pkg {
+  // The arguments are literals: one of this file would make the SRAM
+  // package's file and this one depend on each other. 145 bits is a beat
+  // of MEMORY_L and MEMORY_H (`mdata_last`, 128 bits of data and 16 of
+  // byte enables), which `pzcorebus_mreq_packer_dut` checks.
+
+  /// 32 beats on a dual-port SRAM (a packer's write data flow unbroken
+  /// only on one), read after a cycle: the fewest for MEMORY_L, a burst of
+  /// which has up to `max_length` (32) beats.
+  alias package SRAM = pzbcm_sram_pkg::<32, 145, 1, 0, false>;
+
+  /// As above, on a single-port SRAM.
+  alias package SINGLE_PORT_SRAM = pzbcm_sram_pkg::<32, 145>;
+
+  /// As the first, read after 2 cycles: the default wrapper reads after a
+  /// cycle, whatever the package's latency.
+  alias package LATENCY2_SRAM = pzbcm_sram_pkg::<
+    32                                            ,
+    145                                           ,
+    1                                             ,
+    0                                             ,
+    false                                         ,
+    2                                             ,
+    lbool                                         ,
+    false                                         ,
+    lbool                                         ,
+    pzcorebus_mreq_packer_tb_latency2_sram_wrapper,
+  >;
+}
+
+/// A packer of `PKG`'s bus, its write data FIFO an SRAM of `SRAM_PKG`,
+/// between the testbench's VIP buses. The FIFOs are never cleared.
+module pzcorebus_mreq_packer_dut::<PKG: pzcorebus_proto_pkg, SRAM_PKG: pzbcm_sram_proto_pkg> #(
+  param MCMD_DEPTH   : u16    = 2 ,
+  param SLAVE_SLICER : bit<2> = '0,
+  param MASTER_SLICER: bit<2> = '0,
+) (
+  i_clk        : input   clock                      ,
+  i_rst        : input   reset                      ,
+  slave_vip_if : modport pzvip::pzcorebus_if::slave ,
+  master_vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  inst slave_if : pzcorebus_if::<PKG>;
+  inst master_if: pzcorebus_if::<PKG>;
+
+  // The packer takes a beat a word of the SRAM.
+  initial {
+    $assert(SRAM_PKG::DATA_WIDTH == PKG::BUS_CONFIG.mdata_info.packed_width, "the SRAM's word is not a beat");
+  }
+
+  inst u_slave_bridge: pzcorebus_vip_master_bridge::<PKG> (
+    vip_if: slave_vip_if,
+    dut_if: slave_if    ,
+  );
+
+  inst u_dut: pzcorebus_mreq_packer::<PKG, SRAM_PKG> #(
+    MCMD_DEPTH   : MCMD_DEPTH   ,
+    SLAVE_SLICER : SLAVE_SLICER ,
+    MASTER_SLICER: MASTER_SLICER,
+  ) (
+    i_clk        : i_clk    ,
+    i_rst        : i_rst    ,
+    i_clear      : '0       ,
+    o_empty      : _        ,
+    o_full       : _        ,
+    i_sram_config: '0       ,
+    slave_if     : slave_if ,
+    master_if    : master_if,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<PKG> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: master_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// Packers of a MEMORY_L and a MEMORY_H bus (a packer takes no CSR bus),
+/// tested at once: the `i`th VIP master and slave are on the `i`th bus.
+/// The write data FIFOs are SRAMs of `SRAM_PKG` (one of
+/// `pzcorebus_mreq_packer_tb_pkg`). `AlignerAssertions` (`assertions.rs`)
+/// checks the packers' master ports: write data not before their command,
+/// no command while the data are passing, and, with a dual-port SRAM, the
+/// next beat of a burst in `READ_LATENCY + 2` cycles. Not with
+/// `MASTER_SLICER[0]`: the slicer's command and data registers are apart,
+/// so the next command may come out while the last beat waits.
+#[testbench]
+module pzcorebus_mreq_packer_tb::<SRAM_PKG: pzbcm_sram_proto_pkg = pzcorebus_mreq_packer_tb_pkg::SRAM> #(
+  param MCMD_DEPTH   : u16    = 2 ,
+  param SLAVE_SLICER : bit<2> = '0,
+  param MASTER_SLICER: bit<2> = '0,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const DUTS   : u32                                           = 2;
+  const CONFIGS: pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{MEMORY_L::BUS_CONFIG, MEMORY_H::BUS_CONFIG};
+  // `AlignerAssertions`' options: with a dual-port SRAM, a burst's next
+  // beat in `READ_LATENCY + 2` cycles (`ALIGNER_NEXT_BEAT_LIMIT`), the last
+  // beat accepted only a cycle before the burst may go out; with a
+  // single-port one, a write stops the reads of the beats. None without the
+  // assertions (`MASTER_SLICER[0]`). Not `ALIGNER_WAIT_FOR_DATA`: a command
+  // may go out before its first beat comes out of the SRAM FIFO.
+  const NEXT_BEAT: bbool = !SRAM_PKG::SINGLE_PORT && !MASTER_SLICER[0];
+  const OPTIONS  : u32   = if NEXT_BEAT ? 4 : 0;
+  const LIMIT    : u32   = if NEXT_BEAT ? SRAM_PKG::READ_LATENCY + 2 : 0;
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [DUTS];
+  inst master_vip_if: pzvip::pzcorebus_if [DUTS];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS                        : DUTS                                          ,
+    SLAVES                         : DUTS                                          ,
+    MASTER_CONFIGS                 : CONFIGS                                       ,
+    SLAVE_CONFIGS                  : CONFIGS                                       ,
+    SLAVE_ASSERTIONS               : if MASTER_SLICER[0] ? "" : "AlignerAssertions",
+    SLAVE_ASSERTION_OPTIONS        : OPTIONS                                       ,
+    SLAVE_ASSERTION_NEXT_BEAT_LIMIT: LIMIT                                         ,
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_memory_l: pzcorebus_mreq_packer_dut::<MEMORY_L, SRAM_PKG> #(
+    MCMD_DEPTH   : MCMD_DEPTH   ,
+    SLAVE_SLICER : SLAVE_SLICER ,
+    MASTER_SLICER: MASTER_SLICER,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[0] ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst u_memory_h: pzcorebus_mreq_packer_dut::<MEMORY_H, SRAM_PKG> #(
+    MCMD_DEPTH   : MCMD_DEPTH   ,
+    SLAVE_SLICER : SLAVE_SLICER ,
+    MASTER_SLICER: MASTER_SLICER,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[1] ,
+    master_vip_if: master_vip_if[1],
+  );
+}
+
+#[test(pzcorebus_mreq_packer_random_test)]
+module pzcorebus_mreq_packer_random_test {
+  inst u: pzcorebus_mreq_packer_tb (
+    test_name: "PassThroughRandom",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_random_delay_test)]
+module pzcorebus_mreq_packer_random_delay_test {
+  inst u: pzcorebus_mreq_packer_tb (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_random_data_first_test)]
+module pzcorebus_mreq_packer_random_data_first_test {
+  inst u: pzcorebus_mreq_packer_tb (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_random_response_interleaving_test)]
+module pzcorebus_mreq_packer_random_response_interleaving_test {
+  inst u: pzcorebus_mreq_packer_tb (
+    test_name: "PassThroughRandomResponseInterleaving",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_mcmd_depth1_random_delay_test)]
+module pzcorebus_mreq_packer_mcmd_depth1_random_delay_test {
+  inst u: pzcorebus_mreq_packer_tb #(
+    MCMD_DEPTH: 1,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_mcmd_depth1_random_data_first_test)]
+module pzcorebus_mreq_packer_mcmd_depth1_random_data_first_test {
+  inst u: pzcorebus_mreq_packer_tb #(
+    MCMD_DEPTH: 1,
+  ) (
+    test_name: "PassThroughRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_mcmd_depth3_random_delay_test)]
+module pzcorebus_mreq_packer_mcmd_depth3_random_delay_test {
+  inst u: pzcorebus_mreq_packer_tb #(
+    MCMD_DEPTH: 3,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_slicers_random_delay_test)]
+module pzcorebus_mreq_packer_slicers_random_delay_test {
+  inst u: pzcorebus_mreq_packer_tb #(
+    SLAVE_SLICER : 2'b11,
+    MASTER_SLICER: 2'b11,
+  ) (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_single_port_sram_random_delay_test)]
+module pzcorebus_mreq_packer_single_port_sram_random_delay_test {
+  inst u: pzcorebus_mreq_packer_tb::<pzcorebus_mreq_packer_tb_pkg::SINGLE_PORT_SRAM> (
+    test_name: "PassThroughRandomDelay",
+  );
+}
+
+#[test(pzcorebus_mreq_packer_read_latency2_random_delay_test)]
+module pzcorebus_mreq_packer_read_latency2_random_delay_test {
+  inst u: pzcorebus_mreq_packer_tb::<pzcorebus_mreq_packer_tb_pkg::LATENCY2_SRAM> (
+    test_name: "PassThroughRandomDelay",
+  );
+}

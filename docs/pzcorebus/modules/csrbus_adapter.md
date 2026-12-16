@@ -68,10 +68,10 @@
 - `sinfo` は 0 です。
 - READ：CSR のレスポンスの `sdata` をユニットの位置に並べ、ビートの最後のユニットを受けたとき、またはリクエストの最後の CSR レスポンスを受けたときに、メモリバスに 1 ビートのレスポンスを出力します。
   - `response_boundary` での分割は行いません。
-- データなしの non-posted コマンド（WRITE_NP など）：最後の CSR レスポンスを受けたときにレスポンスを返します。末尾のユニットを読み飛ばした場合も、レスポンスを返します。現在の RTL は、この場合に受け付けを待たずにレスポンスを取り下げます（[既知の不具合 5](../known_issues.md#5-pzcorebus_csrbus_adaptermresp_accept-を待たずにレスポンスを取り下げる)）。
+- データなしの non-posted コマンド（WRITE_NP など）：最後の CSR レスポンスを受けたときにレスポンスを返します。末尾のユニットを読み飛ばした場合も、レスポンスを返します。
 - `serror`：途中の CSR レスポンスの `serror` は、次にメモリバスに出力するビートの `serror` に OR されます。
-- `i_force_np_write` によって WRITE_NP に置き換えた WRITE では、CSR 側のレスポンスは受け取って破棄し、メモリバスにはレスポンスを返しません。`serror` も通知されません。現在の RTL は、レスポンスを捨てるかどうかを 1 つ前のリクエストの値から決めています（[既知の不具合 6](../known_issues.md#6-pzcorebus_csrbus_adapterignore_response-を-1-つ前のコマンドの-i_force_np_write-から作る)）。
-- non-posted のライトで全ユニットの byte enable が 0 の場合も、レスポンスを返します。現在の RTL はこの場合にレスポンスを返しません（[既知の不具合 4](../known_issues.md#4-pzcorebus_csrbus_adapterバイトイネーブルがすべて-0-の-write_np-にレスポンスが返らない)）。
+- `i_force_np_write` によって WRITE_NP に置き換えた WRITE では、CSR 側のレスポンスは受け取って破棄し、メモリバスにはレスポンスを返しません。`serror` も通知されません。
+- non-posted のライトで全ユニットの byte enable が 0 の場合も、レスポンスを返します。
 
 #### CSR アクセスの発行条件
 

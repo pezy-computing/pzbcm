@@ -1,0 +1,20 @@
+[project]
+name    = "pzcorebus_dummy_slave_sim"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[build]
+sources             = ["../../rtl", "../../tb/common", "../../tb/pzcorebus_dummy_slave"]
+clock_type          = "posedge"
+reset_type          = "async_low"
+omit_project_prefix = true
+reset_low_suffix    = "_n"
+
+[format]
+indent_width = 2
+
+[dependencies]
+pzvip = { path = "../../submodules/pztb-core/verald/pzvip/pzcorebus", project = "pzcorebus" }
+
+[[components]]
+path = ".."

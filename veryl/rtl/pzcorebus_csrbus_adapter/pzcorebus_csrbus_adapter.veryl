@@ -219,7 +219,7 @@ pub module pzcorebus_csrbus_adapter::<
 
     always_comb {
       info_fifo_push = slicer_if.mcmd_ack() && mcmd[0][pzcorebus_common_pkg::NON_POSTED_BIT];
-      sresp_info[0]  = get_sresp_info(slicer_if.get_mcmd(), sideband_info);
+      sresp_info[0]  = get_sresp_info(slicer_if.get_mcmd(), slicer_if.minfo as pzcorebus_sideband_info);
     }
 
     always_comb {
@@ -355,7 +355,7 @@ pub module pzcorebus_csrbus_adapter::<
   );
 
   :g_sresp_path {
-    var sresp_done        : logic<3>                                          ;
+    var sresp_done        : logic<2>                                          ;
     var busy              : logic                                             ;
     var length_count      : MEMBUS_INTERNAL_PKG::pzcorebus_mlength_unpacked[2];
     var length_count_next : MEMBUS_INTERNAL_PKG::pzcorebus_mlength_unpacked   ;
@@ -370,8 +370,7 @@ pub module pzcorebus_csrbus_adapter::<
 
     always_comb {
       sresp_done[0] = csrbus_if.sresp_ack() && sresp_valid[1];
-      sresp_done[1] = sresp_valid[2];
-      sresp_done[2] = (!sresp_count_empty) && (sresp_count[1] == (0 as MEMBUS_PKG::pzcorebus_mlength_unpacked));
+      sresp_done[1] = slicer_if.mresp_accept && sresp_valid[2];
       info_fifo_pop = sresp_done != '0;
     }
 
@@ -412,6 +411,8 @@ pub module pzcorebus_csrbus_adapter::<
         uniten_count_end[1] = uniten_count_next;
         if slicer_if.sresp_valid {
           uniten_count_start[1] = uniten_count_next;
+        } else {
+          uniten_count_start[1] = uniten_count_start[0];
         }
       }
     }
@@ -482,7 +483,7 @@ pub module pzcorebus_csrbus_adapter::<
     empty       : input logic                                          ,
     sresp_count : input MEMBUS_INTERNAL_PKG::pzcorebus_mlength_unpacked,
   ) -> logic {
-    return (!empty) && (sresp_count >: (0 as MEMBUS_INTERNAL_PKG::pzcorebus_mlength_unpacked)) && (length_count == sresp_count);
+    return (!empty) && (length_count == sresp_count);
   }
 
   function get_sresp_uniten(
@@ -492,7 +493,7 @@ pub module pzcorebus_csrbus_adapter::<
     var uniten: MEMBUS_INTERNAL_PKG::pzcorebus_sresp_uniten;
 
     if pzcorebus_common_pkg::is_mem_h_profile(MEMBUS_INTERNAL_PKG::BUS_CONFIG) {
-      for i in 0..MEMBUS_INTERNAL_PKG::BUS_CONFIG.data_size {
+      for i in 0..MEMBUS_INTERNAL_PKG::BUS_CONFIG.max_data_size {
         uniten[i] = ((i as UNITEN_COUNT_WIDTH) >= count_start) && ((i as UNITEN_COUNT_WIDTH) <= count_end);
       }
     } else {

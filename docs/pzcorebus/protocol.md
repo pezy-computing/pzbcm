@@ -162,7 +162,16 @@ pzcorebus は、コマンド・ライトデータ・レスポンスの 3 つの�
 ### 5.3 長さの上限
 
 - **MEMORY_L**：長さは `max_length` 以下です。
-- **MEMORY_H**：`length + offset <= max_length` を満たさなければなりません。つまり、最初のビートの先頭から数えたユニット数が `max_length` 以下です。このため、バースト長は `max_length / (data_width / unit_data_width)` 以下になります。
+- **MEMORY_H**：`max_data_width` の幅の中の開始位置 `max_offset` から数えたユニット数が、`max_length` 以下でなければなりません。
+
+  ```
+  max_offset = (maddr / (unit_data_width / 8)) % (max_data_width / unit_data_width)
+  length + max_offset <= max_length
+  ```
+
+  - `data_width` は `max_data_width` 以下なので、`offset <= max_offset` です。そのため、`length + offset <= max_length` も満たし、バースト長は `max_length / (data_width / unit_data_width)` 以下になります。
+  - 経路上のバスは `max_data_width` を揃えるので（[9.2](#92-memory_h)）、幅を変換しても、変換の後のバスでこの制約を満たします。
+  - 幅の変換を通らないバスでは、`max_data_width` を `data_width` と同じにすれば、`max_offset` は `offset` と同じになり、長さが詰められることはありません。
 - **atomic**：ペイロードは 1 ビートに収まらなければなりません。そのため、長さの上限は `max_length` と 1 ビートのユニット数（`data_width / unit_data_width`）の小さい方です。
 
 ## 6. ライトデータ
@@ -291,6 +300,7 @@ uniten[i] = ((1 << size) - 1) << (position % M)
 
 - 長さがユニット単位なので、変換の前後で `mlength` は変わりません。
 - `sresp_uniten` は、`max_data_width` の幅の中の位置でユニットを表すので、変換の前後で同じ意味を持ちます。
+- 長さの上限は、`max_data_width` の幅の中の開始位置から数えて決まるので（[5.3](#53-長さの上限)）、変換の前に満たしていれば、変換の後のバスでも満たします。
 
 ## 10. パラメータ
 
@@ -309,5 +319,5 @@ uniten[i] = ((1 << size) - 1) << (position % M)
 | `request_info_width` | `minfo` の幅 |
 | `response_info_width` | `sinfo` の幅 |
 | `unit_data_width` | ユニットの幅。8 以上の 2 のべき乗。MEMORY_H 以外では `data_width` と同じ |
-| `max_data_width` | 経路上の最も広いデータ幅。8 以上の 2 のべき乗。MEMORY_H 以外では `data_width` と同じ |
+| `max_data_width` | 経路上の最も広いデータ幅。8 以上の 2 のべき乗。MEMORY_H 以外では `data_width` と同じ。幅の変換を通らないバスでは `data_width` と同じにすると、長さの上限（[5.3](#53-長さの上限)）が最も緩くなる |
 | `response_boundary` | レスポンスを分割できる境界（バイト）。MEMORY_H のみで、0 は指定できない |

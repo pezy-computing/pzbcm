@@ -1,0 +1,173 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// The buses the modules' tests share, one per profile: those of the VIP's
+/// example tests.
+package pzcorebus_tb_bus_pkg {
+  /// CSR: 32-bit data, a length of 1.
+  alias package CSR = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_CSR, // profile
+    4                                  , // id_width
+    32                                 , // address_width
+    32                                 , // data_width
+    true                               , // use_byte_enable
+    1                                  , // max_length
+    0                                  , // atomic_command_width
+    0                                  , // message_code_width
+    0                                  , // request_info_width
+    0                                  , // response_info_width
+    32                                 , // unit_data_width
+    32                                 , // max_data_width
+    0                                  , // response_boundary
+  >;
+
+  /// MEMORY_L: 128-bit data.
+  alias package MEMORY_L = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_MEMORY_L, // profile
+    4                                       , // id_width
+    32                                      , // address_width
+    128                                     , // data_width
+    true                                    , // use_byte_enable
+    32                                      , // max_length
+    8                                       , // atomic_command_width
+    1                                       , // message_code_width
+    0                                       , // request_info_width
+    0                                       , // response_info_width
+    32                                      , // unit_data_width
+    128                                     , // max_data_width
+    0                                       , // response_boundary
+  >;
+
+  /// MEMORY_H: 128-bit data, responses of up to 256 bits, a response
+  /// boundary of 64 bytes.
+  alias package MEMORY_H = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_MEMORY_H, // profile
+    4                                       , // id_width
+    32                                      , // address_width
+    128                                     , // data_width
+    true                                    , // use_byte_enable
+    32                                      , // max_length
+    8                                       , // atomic_command_width
+    1                                       , // message_code_width
+    0                                       , // request_info_width
+    0                                       , // response_info_width
+    32                                      , // unit_data_width
+    256                                     , // max_data_width
+    64                                      , // response_boundary
+  >;
+
+  /// MEMORY_H as above, with 256-bit data: the widest bus of the width
+  /// converters' tests.
+  alias package MEMORY_H_256 = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_MEMORY_H, // profile
+    4                                       , // id_width
+    32                                      , // address_width
+    256                                     , // data_width
+    true                                    , // use_byte_enable
+    32                                      , // max_length
+    8                                       , // atomic_command_width
+    1                                       , // message_code_width
+    0                                       , // request_info_width
+    0                                       , // response_info_width
+    32                                      , // unit_data_width
+    256                                     , // max_data_width
+    64                                      , // response_boundary
+  >;
+
+  /// MEMORY_H as above, with 64-bit data.
+  alias package MEMORY_H_64 = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_MEMORY_H, // profile
+    4                                       , // id_width
+    32                                      , // address_width
+    64                                      , // data_width
+    true                                    , // use_byte_enable
+    32                                      , // max_length
+    8                                       , // atomic_command_width
+    1                                       , // message_code_width
+    0                                       , // request_info_width
+    0                                       , // response_info_width
+    32                                      , // unit_data_width
+    256                                     , // max_data_width
+    64                                      , // response_boundary
+  >;
+
+  /// MEMORY_H as above, with 32-bit data: a unit a beat.
+  alias package MEMORY_H_32 = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_MEMORY_H, // profile
+    4                                       , // id_width
+    32                                      , // address_width
+    32                                      , // data_width
+    true                                    , // use_byte_enable
+    32                                      , // max_length
+    8                                       , // atomic_command_width
+    1                                       , // message_code_width
+    0                                       , // request_info_width
+    0                                       , // response_info_width
+    32                                      , // unit_data_width
+    256                                     , // max_data_width
+    64                                      , // response_boundary
+  >;
+
+  /// CSR with 64-bit data.
+  alias package CSR_64 = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_CSR, // profile
+    4                                  , // id_width
+    32                                 , // address_width
+    64                                 , // data_width
+    true                               , // use_byte_enable
+    1                                  , // max_length
+    0                                  , // atomic_command_width
+    0                                  , // message_code_width
+    0                                  , // request_info_width
+    0                                  , // response_info_width
+    64                                 , // unit_data_width
+    64                                 , // max_data_width
+    0                                  , // response_boundary
+  >;
+
+  /// CSR with 128-bit data.
+  alias package CSR_128 = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_CSR, // profile
+    4                                  , // id_width
+    32                                 , // address_width
+    128                                , // data_width
+    true                               , // use_byte_enable
+    1                                  , // max_length
+    0                                  , // atomic_command_width
+    0                                  , // message_code_width
+    0                                  , // request_info_width
+    0                                  , // response_info_width
+    128                                , // unit_data_width
+    128                                , // max_data_width
+    0                                  , // response_boundary
+  >;
+
+  /// CSR without byte enables.
+  alias package CSR_NO_BYTE_ENABLE = pzcorebus_pkg::<
+    pzcorebus_common_pkg::PZCOREBUS_CSR, // profile
+    4                                  , // id_width
+    32                                 , // address_width
+    32                                 , // data_width
+    false                              , // use_byte_enable
+    1                                  , // max_length
+    0                                  , // atomic_command_width
+    0                                  , // message_code_width
+    0                                  , // request_info_width
+    0                                  , // response_info_width
+    32                                 , // unit_data_width
+    32                                 , // max_data_width
+    0                                  , // response_boundary
+  >;
+
+  /// The number of the buses of the profiles (`CSR`, `MEMORY_L`, `MEMORY_H`).
+  const BUSES: u32 = 3;
+
+  /// The buses of the profiles, in this order, for a testbench testing a
+  /// DUT of each at once.
+  const BUS_CONFIGS: pzcorebus_common_pkg::pzcorebus_config [BUSES] = '{
+    CSR::BUS_CONFIG, MEMORY_L::BUS_CONFIG, MEMORY_H::BUS_CONFIG
+  };
+}

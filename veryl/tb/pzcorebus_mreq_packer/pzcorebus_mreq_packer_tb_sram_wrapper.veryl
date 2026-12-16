@@ -1,0 +1,45 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// The default SRAM wrapper, its read data registered once more: read after
+/// 2 cycles.
+module pzcorebus_mreq_packer_tb_latency2_sram_wrapper for pzbcm_sram_wrapper_proto #(
+  param WORDS           : u16  = 256  ,
+  param DATA_WIDTH      : u16  = 32   ,
+  param POINTER_WIDTH   : u16  = 8    ,
+  param N_PORT          : u16  = 1    ,
+  param SRAM_CONFIG_TYPE: type = logic,
+) (
+  i_clk    : input  clock                                  ,
+  i_enable : input  logic           <N_PORT>               ,
+  i_pointer: input  logic           <N_PORT, POINTER_WIDTH>,
+  i_write  : input  logic                                  ,
+  i_data   : input  logic           <DATA_WIDTH>           ,
+  o_data   : output logic           <DATA_WIDTH>           ,
+  i_config : input  SRAM_CONFIG_TYPE                       ,
+) {
+  var data: logic<DATA_WIDTH>;
+
+  inst u_sram_wrapper: pzbcm_sram_wrapper_default #(
+    WORDS           : WORDS           ,
+    DATA_WIDTH      : DATA_WIDTH      ,
+    POINTER_WIDTH   : POINTER_WIDTH   ,
+    N_PORT          : N_PORT          ,
+    SRAM_CONFIG_TYPE: SRAM_CONFIG_TYPE,
+  ) (
+    i_clk    : i_clk    ,
+    i_enable : i_enable ,
+    i_pointer: i_pointer,
+    i_write  : i_write  ,
+    i_data   : i_data   ,
+    o_data   : data     ,
+    i_config : i_config ,
+  );
+
+  always_ff {
+    o_data = data;
+  }
+}

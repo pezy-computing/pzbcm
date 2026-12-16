@@ -84,10 +84,11 @@
   - MCMD を受け付けると `scmd_accept = 0` になります（posted の MESSAGE を除く）。データ付きコマンドなら、MDATA を最後のビートまで受け付けます。
   - 最後の MDATA を受け付けた時点で、posted なら `scmd_accept = 1` に戻します。non-posted ならレスポンスの最終ビートが受け付けられるまで `scmd_accept = 0` のままです。
   - MEMORY_H では、`response_boundary` での分割は行いません。
+  - MEMORY_H の `sresp_uniten` は、各ビートが運ぶユニットを示します（[protocol.md 7.4](../protocol.md#74-memory_h-のレスポンス)）。
 - レスポンスを返すタイミング：
   - READ には、MCMD を受け付けた後すぐに返します。
-  - MESSAGE_NP には、すぐに返します。現在の RTL はレスポンスを返さずに止まります（[既知の不具合 7](../known_issues.md#7-pzcorebus_dummy_slavemessage_np-を受けると止まる)）。
-  - ライトデータを伴う non-posted のコマンド（WRITE_NP、ATOMIC_NP）には、ライトデータの最後のビートを受け取ってから返します。現在の RTL は ATOMIC_NP にライトデータを受け取る前に応答することがあります（[既知の不具合 8](../known_issues.md#8-pzcorebus_dummy_slaveatomic_np-にライトデータを受け取る前に応答する)）。
+  - MESSAGE_NP には、すぐに返します。
+  - ライトデータを伴う non-posted のコマンド（WRITE_NP、ATOMIC_NP）には、ライトデータの最後のビートを受け取ってから返します。
 
 ## pzcorebus_sresp_dummy_slave
 

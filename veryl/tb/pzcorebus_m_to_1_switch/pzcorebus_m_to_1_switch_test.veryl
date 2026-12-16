@@ -1,0 +1,295 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// An m-to-1 switch of `PORTS` slave ports: its slave ports for the
+/// testbench to connect to the VIP masters (each through a bridge), its
+/// master port on a VIP slave. A response's destination is its ID's top
+/// bits: decoded by the switch with its default `SELECT_LSB`, or, with
+/// `EXTERNAL_DECODE`, decoded here from the switch's `o_sresp` and given
+/// back as `i_sresp_select` (a port number, or one-hot with `SELECTOR_KIND`
+/// ONEHOT). Without `EXTERNAL_DECODE`, `i_sresp_select` takes a value
+/// changing every cycle (a count), which the switch must ignore. With
+/// `WAIT_FOR_SRESP`, the switch returns a response to the sender of the
+/// last non-posted command, ignoring `i_sresp_select`.
+module pzcorebus_m_to_1_switch_dut::<PKG: pzcorebus_proto_pkg> #(
+  param PORTS          : u32                               = 4                                        ,
+  param FIFO           : bbool                             = false                                    ,
+  param EXTERNAL_DECODE: bbool                             = false                                    ,
+  param SELECTOR_KIND  : $std::selector_pkg::selector_kind = $std::selector_pkg::selector_kind::BINARY,
+  param WAIT_FOR_SRESP : bbool                             = false                                    ,
+) (
+  i_clk        : input   clock                              ,
+  i_rst        : input   reset                              ,
+  slave_if     : modport pzcorebus_if::<PKG>::slave  [PORTS],
+  master_vip_if: modport pzvip::pzcorebus_if::master        ,
+) {
+  const PORT_WIDTH  : u32 = $clog2(PORTS);
+  const SELECT_WIDTH: u32 = if SELECTOR_KIND == $std::selector_pkg::selector_kind::ONEHOT ? PORTS : PORT_WIDTH;
+
+  var sresp : PKG::pzcorebus_bundled_sresp              ;
+  var port  : logic                       <PORT_WIDTH>  ;
+  var select: logic                       <SELECT_WIDTH>;
+  var count : logic                       <SELECT_WIDTH>;
+
+  always_comb {
+    port = sresp.sid[PKG::BUS_CONFIG.id_width - PORT_WIDTH+:PORT_WIDTH];
+    if !EXTERNAL_DECODE {
+      select = count;
+    } else if SELECTOR_KIND == $std::selector_pkg::selector_kind::ONEHOT {
+      select = 1 << port;
+    } else {
+      select = port;
+    }
+  }
+
+  always_ff {
+    if_reset {
+      count = 0;
+    } else {
+      count += 1;
+    }
+  }
+
+  inst master_if: pzcorebus_if::<PKG>;
+
+  inst u_dut: pzcorebus_m_to_1_switch::<PKG> #(
+    SLAVES         : PORTS          ,
+    EXTERNAL_DECODE: EXTERNAL_DECODE,
+    SELECTOR_KIND  : SELECTOR_KIND  ,
+    SELECT_WIDTH   : SELECT_WIDTH   ,
+    WAIT_FOR_SRESP : WAIT_FOR_SRESP ,
+    SLAVE_FIFO     : FIFO           ,
+    MASTER_FIFO    : FIFO           ,
+  ) (
+    i_clk         : i_clk    ,
+    i_rst         : i_rst    ,
+    o_sresp       : sresp    ,
+    i_sresp_select: select   ,
+    slave_if      : slave_if ,
+    master_if     : master_if,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<PKG> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: master_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// An m-to-1 switch of each profile (CSR, MEMORY_L, MEMORY_H) of 4 slave
+/// ports, tested at once: the VIP masters from `i * PORTS` are on the
+/// slave ports of the `i`th, the `i`th VIP slave on its master port. With
+/// `WAIT_FOR_SRESP`, `WaitForResponseAssertions` checks on the master
+/// ports that no command passes while a non-posted command's response is
+/// waited for.
+#[testbench]
+module pzcorebus_m_to_1_switch_tb #(
+  param FIFO           : bbool                             = false                                    ,
+  param EXTERNAL_DECODE: bbool                             = false                                    ,
+  param SELECTOR_KIND  : $std::selector_pkg::selector_kind = $std::selector_pkg::selector_kind::BINARY,
+  param WAIT_FOR_SRESP : bbool                             = false                                    ,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const PORTS         : u32                                                    = 4;
+  const MASTERS       : u32                                                    = BUSES * PORTS;
+  const MASTER_CONFIGS: pzcorebus_common_pkg::pzcorebus_config [BUSES * PORTS] = '{
+    CSR::BUS_CONFIG, CSR::BUS_CONFIG, CSR::BUS_CONFIG, CSR::BUS_CONFIG, MEMORY_L::BUS_CONFIG, MEMORY_L::BUS_CONFIG,
+    MEMORY_L::BUS_CONFIG, MEMORY_L::BUS_CONFIG, MEMORY_H::BUS_CONFIG, MEMORY_H::BUS_CONFIG, MEMORY_H::BUS_CONFIG,
+    MEMORY_H::BUS_CONFIG
+  };
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [MASTERS];
+  inst master_vip_if: pzvip::pzcorebus_if [BUSES];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS         : MASTERS                                             ,
+    SLAVES          : BUSES                                               ,
+    MASTER_CONFIGS  : MASTER_CONFIGS                                      ,
+    SLAVE_CONFIGS   : BUS_CONFIGS                                         ,
+    SLAVE_ASSERTIONS: if WAIT_FOR_SRESP ? "WaitForResponseAssertions" : "",
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst csr_if: pzcorebus_if::<CSR> [PORTS];
+
+  for i in 0..PORTS :g_csr {
+    inst u_bridge: pzcorebus_vip_master_bridge::<CSR> (
+      vip_if: slave_vip_if[0 * PORTS + i],
+      dut_if: csr_if[i]                  ,
+    );
+  }
+
+  inst u_csr: pzcorebus_m_to_1_switch_dut::<CSR> #(
+    PORTS          : PORTS          ,
+    FIFO           : FIFO           ,
+    EXTERNAL_DECODE: EXTERNAL_DECODE,
+    SELECTOR_KIND  : SELECTOR_KIND  ,
+    WAIT_FOR_SRESP : WAIT_FOR_SRESP ,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_if     : csr_if          ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst memory_l_if: pzcorebus_if::<MEMORY_L> [PORTS];
+
+  for i in 0..PORTS :g_memory_l {
+    inst u_bridge: pzcorebus_vip_master_bridge::<MEMORY_L> (
+      vip_if: slave_vip_if[1 * PORTS + i],
+      dut_if: memory_l_if[i]             ,
+    );
+  }
+
+  inst u_memory_l: pzcorebus_m_to_1_switch_dut::<MEMORY_L> #(
+    PORTS          : PORTS          ,
+    FIFO           : FIFO           ,
+    EXTERNAL_DECODE: EXTERNAL_DECODE,
+    SELECTOR_KIND  : SELECTOR_KIND  ,
+    WAIT_FOR_SRESP : WAIT_FOR_SRESP ,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_if     : memory_l_if     ,
+    master_vip_if: master_vip_if[1],
+  );
+
+  inst memory_h_if: pzcorebus_if::<MEMORY_H> [PORTS];
+
+  for i in 0..PORTS :g_memory_h {
+    inst u_bridge: pzcorebus_vip_master_bridge::<MEMORY_H> (
+      vip_if: slave_vip_if[2 * PORTS + i],
+      dut_if: memory_h_if[i]             ,
+    );
+  }
+
+  inst u_memory_h: pzcorebus_m_to_1_switch_dut::<MEMORY_H> #(
+    PORTS          : PORTS          ,
+    FIFO           : FIFO           ,
+    EXTERNAL_DECODE: EXTERNAL_DECODE,
+    SELECTOR_KIND  : SELECTOR_KIND  ,
+    WAIT_FOR_SRESP : WAIT_FOR_SRESP ,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_if     : memory_h_if     ,
+    master_vip_if: master_vip_if[2],
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_random_test)]
+module pzcorebus_m_to_1_switch_random_test {
+  inst u: pzcorebus_m_to_1_switch_tb (
+    test_name: "ManyToOneSwitchRandom",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_random_delay_test)]
+module pzcorebus_m_to_1_switch_random_delay_test {
+  inst u: pzcorebus_m_to_1_switch_tb (
+    test_name: "ManyToOneSwitchRandomDelay",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_random_data_first_test)]
+module pzcorebus_m_to_1_switch_random_data_first_test {
+  inst u: pzcorebus_m_to_1_switch_tb (
+    test_name: "ManyToOneSwitchRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_random_response_interleaving_test)]
+module pzcorebus_m_to_1_switch_random_response_interleaving_test {
+  inst u: pzcorebus_m_to_1_switch_tb (
+    test_name: "ManyToOneSwitchRandomResponseInterleaving",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_fifo_random_test)]
+module pzcorebus_m_to_1_switch_fifo_random_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    FIFO: true,
+  ) (
+    test_name: "ManyToOneSwitchRandom",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_fifo_random_delay_test)]
+module pzcorebus_m_to_1_switch_fifo_random_delay_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    FIFO: true,
+  ) (
+    test_name: "ManyToOneSwitchRandomDelay",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_external_decode_random_test)]
+module pzcorebus_m_to_1_switch_external_decode_random_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    EXTERNAL_DECODE: true,
+  ) (
+    test_name: "ManyToOneSwitchRandom",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_external_decode_random_delay_test)]
+module pzcorebus_m_to_1_switch_external_decode_random_delay_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    EXTERNAL_DECODE: true,
+  ) (
+    test_name: "ManyToOneSwitchRandomDelay",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_external_decode_onehot_random_test)]
+module pzcorebus_m_to_1_switch_external_decode_onehot_random_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    EXTERNAL_DECODE: true                                     ,
+    SELECTOR_KIND  : $std::selector_pkg::selector_kind::ONEHOT,
+  ) (
+    test_name: "ManyToOneSwitchRandom",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_wait_for_sresp_random_test)]
+module pzcorebus_m_to_1_switch_wait_for_sresp_random_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    WAIT_FOR_SRESP: true,
+  ) (
+    test_name: "ManyToOneSwitchRandom",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_wait_for_sresp_random_delay_test)]
+module pzcorebus_m_to_1_switch_wait_for_sresp_random_delay_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    WAIT_FOR_SRESP: true,
+  ) (
+    test_name: "ManyToOneSwitchRandomDelay",
+  );
+}
+
+#[test(pzcorebus_m_to_1_switch_wait_for_sresp_fifo_random_test)]
+module pzcorebus_m_to_1_switch_wait_for_sresp_fifo_random_test {
+  inst u: pzcorebus_m_to_1_switch_tb #(
+    FIFO          : true,
+    WAIT_FOR_SRESP: true,
+  ) (
+    test_name: "ManyToOneSwitchRandom",
+  );
+}

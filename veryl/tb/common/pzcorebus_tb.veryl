@@ -1,0 +1,122 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// The common testbench of the pzcorebus modules: the clock and the reset,
+/// `MASTERS` VIP masters driving the DUT's slave ports, `SLAVES` VIP slaves
+/// answering the DUT's master ports, the bus's assertions on every bus, and
+/// the testbench component running the test `test_name`.
+///
+/// The buses are the VIP's interfaces, at its widths; each has its own
+/// pzbcm bus (`MASTER_CONFIGS[i]`, `SLAVE_CONFIGS[i]`), so DUTs of
+/// different buses can be tested at once. A DUT's wrapper connects it with
+/// the bridges (`pzcorebus_vip_master_bridge`, `pzcorebus_vip_slave_bridge`).
+///
+/// The `i`th bus of each side is registered as `master[i]` / `slave[i]`:
+/// its modports `<name>.driver_if` and `<name>.monitor_if`, its clock and
+/// reset `<name>.clk` and `<name>.rst`, and its configuration
+/// `<name>.params` (a setting, which the bus's assertions read as a
+/// constant too). The numbers of buses are set as `masters` and `slaves`.
+/// A DUT's assertions block named `SLAVE_ASSERTIONS` (one of
+/// `assertions.rs`), if any, is bound to every `slave[i]` too, and
+/// `SLAVE_ASSERTION_OPTIONS`, if not 0, is set as `slave[i].options` for
+/// it (a block reading `options`, such as `AlignerAssertions`), and
+/// `SLAVE_ASSERTION_NEXT_BEAT_LIMIT`, if not 0, as
+/// `slave[i].next_beat_limit` (`AlignerAssertions`').
+#[testbench]
+module pzcorebus_tb #(
+  param MASTERS                        : u32                                              = 1,
+  param SLAVES                         : u32                                              = 1,
+  param MASTER_CONFIGS                 : pzcorebus_common_pkg::pzcorebus_config [MASTERS] = '{
+    default: pzcorebus_tb_bus_pkg::MEMORY_H::BUS_CONFIG
+  },
+  param SLAVE_CONFIGS                  : pzcorebus_common_pkg::pzcorebus_config [SLAVES]  = '{
+    default: pzcorebus_tb_bus_pkg::MEMORY_H::BUS_CONFIG
+  },
+  param SLAVE_ASSERTIONS               : string                                           = ""                                                    ,
+  param SLAVE_ASSERTION_OPTIONS        : u32                                              = 0                                                     ,
+  param SLAVE_ASSERTION_NEXT_BEAT_LIMIT: u32                                              = 0                                                     ,
+) (
+  o_clk        : output  clock                                ,
+  o_rst        : output  reset                                ,
+  dut_slave_if : modport pzvip::pzcorebus_if::master [MASTERS],
+  dut_master_if: modport pzvip::pzcorebus_if::slave  [SLAVES] ,
+  test_name    : input   string                               ,
+) {
+
+  inst clk: $tb::clock_gen;
+  inst rst: $tb::reset_gen ( clk );
+  inst tb : $comp::pzbcm_tb;
+
+  assign o_clk = clk;
+  assign o_rst = rst;
+
+  inst master_vip_if: pzvip::pzcorebus_if [MASTERS];
+  inst slave_vip_if : pzvip::pzcorebus_if [SLAVES];
+
+  for i in 0..MASTERS :g_master {
+    const PARAMS: pzvip::pzcorebus_pkg::bus_params = pzcorebus_tb_pkg::to_bus_params(MASTER_CONFIGS[i]);
+
+    always_comb {
+      master_vip_if[i].clk =  clk;
+      master_vip_if[i].rst =  rst;
+      dut_slave_if[i]      <> master_vip_if[i].slave;
+    }
+
+    initial {
+      var name: string;
+      name = $sformatf("master[%0d]", i);
+      tb.set_modport({name, ".driver_if"}, master_vip_if[i].master);
+      tb.set_modport({name, ".monitor_if"}, master_vip_if[i].monitor);
+      tb.set_clock({name, ".clk"}, clk);
+      tb.set_reset({name, ".rst"}, rst);
+      tb.set({name, ".params"}, PARAMS);
+      tb.bind_to_instance(name, "PzCoreBusAssertions");
+    }
+  }
+
+  for i in 0..SLAVES :g_slave {
+    const PARAMS: pzvip::pzcorebus_pkg::bus_params = pzcorebus_tb_pkg::to_bus_params(SLAVE_CONFIGS[i]);
+
+    always_comb {
+      slave_vip_if[i].clk =  clk;
+      slave_vip_if[i].rst =  rst;
+      dut_master_if[i]    <> slave_vip_if[i].master;
+    }
+
+    initial {
+      var name: string;
+      name = $sformatf("slave[%0d]", i);
+      tb.set_modport({name, ".driver_if"}, slave_vip_if[i].slave);
+      tb.set_modport({name, ".monitor_if"}, slave_vip_if[i].monitor);
+      tb.set_clock({name, ".clk"}, clk);
+      tb.set_reset({name, ".rst"}, rst);
+      tb.set({name, ".params"}, PARAMS);
+      tb.bind_to_instance(name, "PzCoreBusAssertions");
+      if SLAVE_ASSERTIONS != "" {
+        tb.bind_to_instance(name, SLAVE_ASSERTIONS);
+      }
+      if SLAVE_ASSERTION_OPTIONS != 0 {
+        tb.set({name, ".options"}, SLAVE_ASSERTION_OPTIONS);
+      }
+      if SLAVE_ASSERTION_NEXT_BEAT_LIMIT != 0 {
+        tb.set({name, ".next_beat_limit"}, SLAVE_ASSERTION_NEXT_BEAT_LIMIT);
+      }
+    }
+  }
+
+  // The start, after the registrations: the order of the `initial`s is
+  // not defined, so the clock runs a cycle first, during which the
+  // generate blocks' `initial`s register the buses.
+  initial {
+    clk.next();
+    tb.option("timeout", 100000);
+    tb.set("masters", MASTERS);
+    tb.set("slaves", SLAVES);
+    tb.start(test_name);
+    clk.start();
+    rst.assert(clk);
+  }
+}

@@ -1,0 +1,151 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// A CSR upsizer from `SLAVE_PKG`'s bus (the narrower) to `MASTER_PKG`'s,
+/// between the testbench's VIP buses.
+module pzcorebus_csrbus_upsizer_dut::<SLAVE_PKG: pzcorebus_proto_pkg, MASTER_PKG: pzcorebus_proto_pkg> #(
+  param SLICER: bbool = false,
+) (
+  i_clk        : input   clock                      ,
+  i_rst        : input   reset                      ,
+  slave_vip_if : modport pzvip::pzcorebus_if::slave ,
+  master_vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  inst slave_if : pzcorebus_if::<SLAVE_PKG>;
+  inst master_if: pzcorebus_if::<MASTER_PKG>;
+
+  inst u_slave_bridge: pzcorebus_vip_master_bridge::<SLAVE_PKG> (
+    vip_if: slave_vip_if,
+    dut_if: slave_if    ,
+  );
+
+  inst u_dut: pzcorebus_csrbus_upsizer::<SLAVE_PKG, MASTER_PKG> #(
+    SLAVE_MCMD_SLICER  : SLICER,
+    SLAVE_SRESP_SLICER : SLICER,
+    MASTER_MCMD_SLICER : SLICER,
+    MASTER_SRESP_SLICER: SLICER,
+  ) (
+    i_clk    : i_clk    ,
+    i_rst    : i_rst    ,
+    slave_if : slave_if ,
+    master_if: master_if,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<MASTER_PKG> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: master_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// CSR upsizers of four kinds, tested at once: 32 to 64 bits, 32 to 128,
+/// 64 to 128, and 32 bits without byte enables to 64. The `i`th VIP master
+/// is on the narrower bus of the `i`th, the `i`th VIP slave on the wider.
+/// `WaitForResponseAssertions` (`assertions.rs`) checks the wider buses:
+/// no command while a non-posted command's response is waited for.
+#[testbench]
+module pzcorebus_csrbus_upsizer_tb #(
+  param SLICER: bbool = false,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const DUTS          : u32                                           = 4;
+  const NARROW_CONFIGS: pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{
+    CSR::BUS_CONFIG, CSR::BUS_CONFIG, CSR_64::BUS_CONFIG, CSR_NO_BYTE_ENABLE::BUS_CONFIG
+  };
+  const WIDE_CONFIGS  : pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{
+    CSR_64::BUS_CONFIG, CSR_128::BUS_CONFIG, CSR_128::BUS_CONFIG, CSR_64::BUS_CONFIG
+  };
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [DUTS];
+  inst master_vip_if: pzvip::pzcorebus_if [DUTS];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS         : DUTS                       ,
+    SLAVES          : DUTS                       ,
+    MASTER_CONFIGS  : NARROW_CONFIGS             ,
+    SLAVE_CONFIGS   : WIDE_CONFIGS               ,
+    SLAVE_ASSERTIONS: "WaitForResponseAssertions",
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_32_to_64: pzcorebus_csrbus_upsizer_dut::<CSR, CSR_64> #(
+    SLICER: SLICER,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[0] ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst u_32_to_128: pzcorebus_csrbus_upsizer_dut::<CSR, CSR_128> #(
+    SLICER: SLICER,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[1] ,
+    master_vip_if: master_vip_if[1],
+  );
+
+  inst u_64_to_128: pzcorebus_csrbus_upsizer_dut::<CSR_64, CSR_128> #(
+    SLICER: SLICER,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[2] ,
+    master_vip_if: master_vip_if[2],
+  );
+
+  inst u_no_byte_enable_32_to_64: pzcorebus_csrbus_upsizer_dut::<CSR_NO_BYTE_ENABLE, CSR_64> #(
+    SLICER: SLICER,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[3] ,
+    master_vip_if: master_vip_if[3],
+  );
+}
+
+#[test(pzcorebus_csrbus_upsizer_random_test)]
+module pzcorebus_csrbus_upsizer_random_test {
+  inst u: pzcorebus_csrbus_upsizer_tb (
+    test_name: "CsrBusUpsizerRandom",
+  );
+}
+
+#[test(pzcorebus_csrbus_upsizer_random_delay_test)]
+module pzcorebus_csrbus_upsizer_random_delay_test {
+  inst u: pzcorebus_csrbus_upsizer_tb (
+    test_name: "CsrBusUpsizerRandomDelay",
+  );
+}
+
+#[test(pzcorebus_csrbus_upsizer_zero_byte_enable_write_test)]
+module pzcorebus_csrbus_upsizer_zero_byte_enable_write_test {
+  inst u: pzcorebus_csrbus_upsizer_tb (
+    test_name: "CsrBusUpsizerZeroByteEnableWrite",
+  );
+}
+
+#[test(pzcorebus_csrbus_upsizer_slicers_random_delay_test)]
+module pzcorebus_csrbus_upsizer_slicers_random_delay_test {
+  inst u: pzcorebus_csrbus_upsizer_tb #(
+    SLICER: true,
+  ) (
+    test_name: "CsrBusUpsizerRandomDelay",
+  );
+}

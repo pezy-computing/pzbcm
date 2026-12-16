@@ -1,0 +1,221 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// A CSR bus adapter from the bus `MEMBUS` (MEMORY_H) to `CSRBUS` (CSR, of
+/// `MEMBUS`'s unit width): its memory bus on a VIP master, its CSR bus on
+/// a VIP slave, each through a bridge. `i_wait_for_all_sresp` changes every
+/// 8 cycles; with `FORCE_NP_WRITE`, `i_force_np_write` changes every 4,
+/// else it is 0.
+module pzcorebus_csrbus_adapter_dut::<MEMBUS: pzcorebus_proto_pkg, CSRBUS: pzcorebus_proto_pkg> #(
+  param FORCE_NP_WRITE: bbool = false,
+) (
+  i_clk        : input   clock                      ,
+  i_rst        : input   reset                      ,
+  slave_vip_if : modport pzvip::pzcorebus_if::slave ,
+  master_vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  inst membus_if: pzcorebus_if::<MEMBUS>;
+  inst csrbus_if: pzcorebus_if::<CSRBUS>;
+
+  var count             : logic               <4>;
+  var base_id           : CSRBUS::pzcorebus_id   ;
+  var force_np_write    : logic                  ;
+  var wait_for_all_sresp: logic                  ;
+
+  always_ff {
+    if_reset {
+      count = 0;
+    } else {
+      count += 1;
+    }
+  }
+
+  always_comb {
+    base_id            = 0;
+    force_np_write     = FORCE_NP_WRITE && count[2];
+    wait_for_all_sresp = count[3];
+  }
+
+  inst u_slave_bridge: pzcorebus_vip_master_bridge::<MEMBUS> (
+    vip_if: slave_vip_if,
+    dut_if: membus_if   ,
+  );
+
+  inst u_dut: pzcorebus_csrbus_adapter::<MEMBUS, CSRBUS> (
+    i_clk               : i_clk             ,
+    i_rst               : i_rst             ,
+    i_base_id           : base_id           ,
+    i_force_np_write    : force_np_write    ,
+    i_wait_for_all_sresp: wait_for_all_sresp,
+    membus_slave_if     : membus_if         ,
+    csrbus_master_if    : csrbus_if         ,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<CSRBUS> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: csrbus_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// CSR bus adapters from MEMORY_H buses of 3 widths (128, 256 and 64 bits)
+/// to the CSR bus, tested at once: the `i`th VIP master on the memory bus
+/// of the `i`th, the `i`th VIP slave on its CSR bus.
+#[testbench]
+module pzcorebus_csrbus_adapter_tb #(
+  param FORCE_NP_WRITE: bbool = false,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const ADAPTERS      : u32                                               = 3;
+  const MASTER_CONFIGS: pzcorebus_common_pkg::pzcorebus_config [ADAPTERS] = '{
+    MEMORY_H::BUS_CONFIG, MEMORY_H_256::BUS_CONFIG, MEMORY_H_64::BUS_CONFIG
+  };
+  const SLAVE_CONFIGS : pzcorebus_common_pkg::pzcorebus_config [ADAPTERS] = '{
+    CSR::BUS_CONFIG, CSR::BUS_CONFIG, CSR::BUS_CONFIG
+  };
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [ADAPTERS];
+  inst master_vip_if: pzvip::pzcorebus_if [ADAPTERS];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS       : ADAPTERS      ,
+    SLAVES        : ADAPTERS      ,
+    MASTER_CONFIGS: MASTER_CONFIGS,
+    SLAVE_CONFIGS : SLAVE_CONFIGS ,
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_memory_h: pzcorebus_csrbus_adapter_dut::<MEMORY_H, CSR> #(
+    FORCE_NP_WRITE: FORCE_NP_WRITE,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[0] ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst u_memory_h_256: pzcorebus_csrbus_adapter_dut::<MEMORY_H_256, CSR> #(
+    FORCE_NP_WRITE: FORCE_NP_WRITE,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[1] ,
+    master_vip_if: master_vip_if[1],
+  );
+
+  inst u_memory_h_64: pzcorebus_csrbus_adapter_dut::<MEMORY_H_64, CSR> #(
+    FORCE_NP_WRITE: FORCE_NP_WRITE,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[2] ,
+    master_vip_if: master_vip_if[2],
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_random_test)]
+module pzcorebus_csrbus_adapter_random_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterRandom",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_random_delay_test)]
+module pzcorebus_csrbus_adapter_random_delay_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterRandomDelay",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_random_data_first_test)]
+module pzcorebus_csrbus_adapter_random_data_first_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_random_response_interleaving_test)]
+module pzcorebus_csrbus_adapter_random_response_interleaving_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterRandomResponseInterleaving",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_write_random_test)]
+module pzcorebus_csrbus_adapter_write_random_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterWriteRandom",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_write_random_delay_test)]
+module pzcorebus_csrbus_adapter_write_random_delay_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterWriteRandomDelay",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_force_np_write_write_random_test)]
+module pzcorebus_csrbus_adapter_force_np_write_write_random_test {
+  inst u: pzcorebus_csrbus_adapter_tb #(
+    FORCE_NP_WRITE: true,
+  ) (
+    test_name: "CsrBusAdapterWriteRandom",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_force_np_write_write_random_delay_test)]
+module pzcorebus_csrbus_adapter_force_np_write_write_random_delay_test {
+  inst u: pzcorebus_csrbus_adapter_tb #(
+    FORCE_NP_WRITE: true,
+  ) (
+    test_name: "CsrBusAdapterWriteRandomDelay",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_zero_byte_enable_write_test)]
+module pzcorebus_csrbus_adapter_zero_byte_enable_write_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterZeroByteEnableWrite",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_zero_byte_enable_write_delay_test)]
+module pzcorebus_csrbus_adapter_zero_byte_enable_write_delay_test {
+  inst u: pzcorebus_csrbus_adapter_tb (
+    test_name: "CsrBusAdapterZeroByteEnableWriteDelay",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_force_np_write_zero_byte_enable_write_test)]
+module pzcorebus_csrbus_adapter_force_np_write_zero_byte_enable_write_test {
+  inst u: pzcorebus_csrbus_adapter_tb #(
+    FORCE_NP_WRITE: true,
+  ) (
+    test_name: "CsrBusAdapterZeroByteEnableWrite",
+  );
+}
+
+#[test(pzcorebus_csrbus_adapter_force_np_write_zero_byte_enable_write_delay_test)]
+module pzcorebus_csrbus_adapter_force_np_write_zero_byte_enable_write_delay_test {
+  inst u: pzcorebus_csrbus_adapter_tb #(
+    FORCE_NP_WRITE: true,
+  ) (
+    test_name: "CsrBusAdapterZeroByteEnableWriteDelay",
+  );
+}

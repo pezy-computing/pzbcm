@@ -76,7 +76,7 @@
 | `EXTERNAL_DECODE` | param | `bbool` | `false` | 真：送り先を `i_mcmd_select` で与える。偽：`maddr` から決める | `1_to_m`、`mreq` |
 | `SELECTOR_KIND` | param | `selector_kind` | `selector_kind::BINARY` | 送り先選択信号の形式 | `1_to_m`、`mreq` |
 | `SELECT_WIDTH` | param | `u32` | `calc_select_width(MASTERS, SELECTOR_KIND)` | 送り先選択信号の幅 | `1_to_m`、`mreq` |
-| `SELECT_LSB` | param | `u32` | `PKG::BUS_CONFIG.address_width - SELECT_WIDTH` | 内部デコード時に `maddr` から取り出すビットの LSB（既定ではアドレスの上位ビット）。現在の RTL の既定値は `id_width - SELECT_WIDTH` です（[既知の不具合 2](../known_issues.md#2-pzcorebus_1_to_m_switchselect_lsb-の既定値が誤っている)） | `1_to_m`、`mreq` |
+| `SELECT_LSB` | param | `u32` | `PKG::BUS_CONFIG.address_width - SELECT_WIDTH` | 内部デコード時に `maddr` から取り出すビットの LSB（既定ではアドレスの上位ビット） | `1_to_m`、`mreq` |
 | `ARBITER_KIND` | param | `arbiter_kind` | `arbiter_kind::ROUND_ROBIN` | レスポンスのアービトレーション方式 | `1_to_m`、`sresp` |
 | `PRIORITY_ENABLE` | param | `bbool` | `false` | 共通事項を参照 | `1_to_m`、`sresp` |
 | `PRIORITY_WIDTH` | param | `u32` | `1` | 共通事項を参照 | `1_to_m`、`sresp` |

@@ -54,14 +54,14 @@ pub module pzcorebus_bundled_slicer::<
   );
 
   inst u_sresp_slicer: pzcorebus_sresp_array_slicer::<PKG> #(
-    N              : N_SRESP        ,
-    STAGES         : STAGES         ,
-    ASCENDING_ORDER: ASCENDING_ORDER,
-    FULL_BANDWIDTH : FULL_BANDWIDTH ,
-    DISABLE_MBFF   : DISABLE_MBFF   ,
-    USE_RESET      : USE_RESET      ,
-    SRESP_VALID    : SRESP_VALID    ,
-    SRESP_STAGES   : SRESP_STAGES   ,
+    N              : N_SRESP         ,
+    STAGES         : STAGES          ,
+    ASCENDING_ORDER: !ASCENDING_ORDER,
+    FULL_BANDWIDTH : FULL_BANDWIDTH  ,
+    DISABLE_MBFF   : DISABLE_MBFF    ,
+    USE_RESET      : USE_RESET       ,
+    SRESP_VALID    : SRESP_VALID     ,
+    SRESP_STAGES   : SRESP_STAGES    ,
   )(
     i_clk    : i_clk      ,
     i_rst    : i_rst      ,

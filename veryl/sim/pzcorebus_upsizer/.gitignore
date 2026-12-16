@@ -1,0 +1,6 @@
+/.build
+/dependencies
+/target
+Veryl.lock
+*.sv
+*.sv.map

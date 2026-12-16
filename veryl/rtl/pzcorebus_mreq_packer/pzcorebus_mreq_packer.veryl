@@ -37,33 +37,22 @@ pub module pzcorebus_mreq_packer::<
   );
 
 //--------------------------------------------------------------
-//  Command FIFO
+//  FIFO
 //--------------------------------------------------------------
-  inst u_mcmd_fifo: pzcorebus_mcmd_fifo::<BUS_PKG> #(
+  var mdata_acceptable: logic;
+
+  inst u_mreq_fifo: pzcorebus_mreq_packer_fifo::<BUS_PKG, SRAM_PKG> #(
     MCMD_DEPTH: MCMD_DEPTH,
   )(
-    i_clk        : i_clk           ,
-    i_rst        : i_rst           ,
-    i_clear      : i_clear         ,
-    o_empty      : o_empty[0]      ,
-    o_almost_full: _               ,
-    o_full       : o_full[0]       ,
-    slave_if     : bus_if[0]       ,
-    master_if    : bus_if[1]       ,
-  );
-
-//--------------------------------------------------------------
-//  Data FIFO
-//--------------------------------------------------------------
-  inst u_mdata_fifo: pzcorebus_mreq_packer_mdata_fifo::<BUS_PKG, SRAM_PKG> (
-    i_clk        : i_clk        ,
-    i_rst        : i_rst        ,
-    i_clear      : i_clear      ,
-    o_empty      : o_empty[1]   ,
-    o_full       : o_full[1]    ,
-    i_sram_config: i_sram_config,
-    slave_if     : bus_if[0]    ,
-    master_if    : bus_if[1]    ,
+    i_clk             : i_clk           ,
+    i_rst             : i_rst           ,
+    i_clear           : i_clear         ,
+    o_empty           : o_empty         ,
+    o_full            : o_full          ,
+    i_sram_config     : i_sram_config   ,
+    i_mdata_acceptable: mdata_acceptable,
+    slave_if          : bus_if[0]       ,
+    master_if         : bus_if[1]       ,
   );
 
 //--------------------------------------------------------------
@@ -80,6 +69,10 @@ pub module pzcorebus_mreq_packer::<
   var write_command_done  : logic;
   var write_data_ack      : logic;
   var write_data_done     : logic;
+
+  always_comb {
+    mdata_acceptable = write_req_count != '1;
+  }
 
   always_comb {
     write_req_count_up   = bus_if[0].mdata_last_ack();
@@ -126,29 +119,29 @@ pub module pzcorebus_mreq_packer::<
   }
 
   always_comb {
+    bus_if[2].master_mreq <> bus_if[1].slave_mreq;
+
     write_ready =
       (write_command_done || bus_if[1].mcmd_with_data_valid())
       && (write_req_count != (0 as WRITE_REQ_COUNT_WIDTH));
-
     if write_ready {
-      bus_if[1].scmd_accept  = (!write_command_done) && bus_if[2].scmd_accept;
-      bus_if[2].mcmd_valid   = (!write_command_done) && bus_if[1].mcmd_valid;
-      bus_if[1].sdata_accept = (!write_data_done   ) && bus_if[2].sdata_accept;
-      bus_if[2].mdata_valid  = (!write_data_done   ) && bus_if[1].mdata_valid;
+      if write_command_done {
+        bus_if[1].scmd_accept = false;
+        bus_if[2].mcmd_valid  = false;
+      }
+      if write_data_done {
+        bus_if[1].sdata_accept = false;
+        bus_if[2].mdata_valid  = false;
+      }
     } else if bus_if[1].is_mcmd_no_data() {
-      bus_if[1].scmd_accept  = bus_if[2].scmd_accept;
-      bus_if[2].mcmd_valid   = bus_if[1].mcmd_valid;
-      bus_if[1].sdata_accept = '0;
-      bus_if[2].mdata_valid  = '0;
+      bus_if[1].sdata_accept = false;
+      bus_if[2].mdata_valid  = false;
     } else {
-      bus_if[1].scmd_accept  = '0;
-      bus_if[2].mcmd_valid   = '0;
-      bus_if[1].sdata_accept = '0;
-      bus_if[2].mdata_valid  = '0;
+      bus_if[1].scmd_accept  = false;
+      bus_if[2].mcmd_valid   = false;
+      bus_if[1].sdata_accept = false;
+      bus_if[2].mdata_valid  = false;
     }
-
-    bus_if[2].put_mcmd(bus_if[1].get_mcmd());
-    bus_if[2].put_mdata(bus_if[1].get_mdata());
   }
 
 //--------------------------------------------------------------

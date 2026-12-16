@@ -1,0 +1,153 @@
+//========================================
+//
+// Copyright (c) 2026 PEZY Computing, K.K.
+//
+//========================================
+
+/// A downsizer from `SLAVE_PKG`'s bus (the wider) to `MASTER_PKG`'s, between
+/// the testbench's VIP buses.
+module pzcorebus_downsizer_dut::<SLAVE_PKG: pzcorebus_proto_pkg, MASTER_PKG: pzcorebus_proto_pkg> #(
+  param FIFO: bbool = false,
+) (
+  i_clk        : input   clock                      ,
+  i_rst        : input   reset                      ,
+  slave_vip_if : modport pzvip::pzcorebus_if::slave ,
+  master_vip_if: modport pzvip::pzcorebus_if::master,
+) {
+  inst slave_if : pzcorebus_if::<SLAVE_PKG>;
+  inst master_if: pzcorebus_if::<MASTER_PKG>;
+
+  inst u_slave_bridge: pzcorebus_vip_master_bridge::<SLAVE_PKG> (
+    vip_if: slave_vip_if,
+    dut_if: slave_if    ,
+  );
+
+  inst u_dut: pzcorebus_downsizer::<SLAVE_PKG, MASTER_PKG> #(
+    SLAVE_FIFO : FIFO,
+    MASTER_FIFO: FIFO,
+  ) (
+    i_clk    : i_clk    ,
+    i_rst    : i_rst    ,
+    slave_if : slave_if ,
+    master_if: master_if,
+  );
+
+  inst u_master_bridge: pzcorebus_vip_slave_bridge::<MASTER_PKG> (
+    i_clk : i_clk        ,
+    i_rst : i_rst        ,
+    dut_if: master_if    ,
+    vip_if: master_vip_if,
+  );
+}
+
+/// Downsizers of three ratios, tested at once: 256 to 128 bits (1:2), 256
+/// to 64 (1:4) and 128 to 32 (1:4). The `i`th VIP master is on the wider
+/// bus of the `i`th, the `i`th VIP slave on the narrower.
+#[testbench]
+module pzcorebus_downsizer_tb #(
+  param FIFO: bbool = false,
+) (
+  test_name: input string,
+) {
+  import pzcorebus_tb_bus_pkg::*;
+
+  const DUTS          : u32                                           = 3;
+  const WIDE_CONFIGS  : pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{
+    MEMORY_H_256::BUS_CONFIG, MEMORY_H_256::BUS_CONFIG, MEMORY_H::BUS_CONFIG
+  };
+  const NARROW_CONFIGS: pzcorebus_common_pkg::pzcorebus_config [DUTS] = '{
+    MEMORY_H::BUS_CONFIG, MEMORY_H_64::BUS_CONFIG, MEMORY_H_32::BUS_CONFIG
+  };
+
+  var clk: clock;
+  var rst: reset;
+
+  inst slave_vip_if : pzvip::pzcorebus_if [DUTS];
+  inst master_vip_if: pzvip::pzcorebus_if [DUTS];
+
+  inst u_tb: pzcorebus_tb #(
+    MASTERS       : DUTS          ,
+    SLAVES        : DUTS          ,
+    MASTER_CONFIGS: WIDE_CONFIGS  ,
+    SLAVE_CONFIGS : NARROW_CONFIGS,
+  ) (
+    o_clk        : clk          ,
+    o_rst        : rst          ,
+    dut_slave_if : slave_vip_if ,
+    dut_master_if: master_vip_if,
+    test_name    : test_name    ,
+  );
+
+  inst u_256_to_128: pzcorebus_downsizer_dut::<MEMORY_H_256, MEMORY_H> #(
+    FIFO: FIFO,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[0] ,
+    master_vip_if: master_vip_if[0],
+  );
+
+  inst u_256_to_64: pzcorebus_downsizer_dut::<MEMORY_H_256, MEMORY_H_64> #(
+    FIFO: FIFO,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[1] ,
+    master_vip_if: master_vip_if[1],
+  );
+
+  inst u_128_to_32: pzcorebus_downsizer_dut::<MEMORY_H, MEMORY_H_32> #(
+    FIFO: FIFO,
+  ) (
+    i_clk        : clk             ,
+    i_rst        : rst             ,
+    slave_vip_if : slave_vip_if[2] ,
+    master_vip_if: master_vip_if[2],
+  );
+}
+
+#[test(pzcorebus_downsizer_random_test)]
+module pzcorebus_downsizer_random_test {
+  inst u: pzcorebus_downsizer_tb (
+    test_name: "WidthConverterRandom",
+  );
+}
+
+#[test(pzcorebus_downsizer_random_delay_test)]
+module pzcorebus_downsizer_random_delay_test {
+  inst u: pzcorebus_downsizer_tb (
+    test_name: "WidthConverterRandomDelay",
+  );
+}
+
+#[test(pzcorebus_downsizer_random_data_first_test)]
+module pzcorebus_downsizer_random_data_first_test {
+  inst u: pzcorebus_downsizer_tb (
+    test_name: "WidthConverterRandomDataFirst",
+  );
+}
+
+#[test(pzcorebus_downsizer_random_response_interleaving_test)]
+module pzcorebus_downsizer_random_response_interleaving_test {
+  inst u: pzcorebus_downsizer_tb (
+    test_name: "WidthConverterRandomResponseInterleaving",
+  );
+}
+
+#[test(pzcorebus_downsizer_fifo_random_test)]
+module pzcorebus_downsizer_fifo_random_test {
+  inst u: pzcorebus_downsizer_tb #(
+    FIFO: true,
+  ) (
+    test_name: "WidthConverterRandom",
+  );
+}
+
+#[test(pzcorebus_downsizer_fifo_random_delay_test)]
+module pzcorebus_downsizer_fifo_random_delay_test {
+  inst u: pzcorebus_downsizer_tb #(
+    FIFO: true,
+  ) (
+    test_name: "WidthConverterRandomDelay",
+  );
+}

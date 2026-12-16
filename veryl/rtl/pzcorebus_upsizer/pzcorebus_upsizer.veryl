@@ -24,33 +24,17 @@ pub module pzcorebus_upsizer::<
   inst aligner_if: pzcorebus_if::<SLAVE_PKG>;
   inst upsizer_if: pzcorebus_if::<MASTER_PKG>;
 
-  if SLAVE_PKG::IS_MEM :g_aligner {
-    inst u_aligner: pzcorebus_mreq_aligner::<SLAVE_PKG> #(
-      SLAVE_FIFO            : SLAVE_FIFO            ,
-      SLAVE_FIFO_MCMD_DEPTH : SLAVE_FIFO_MCMD_DEPTH ,
-      SLAVE_FIFO_MDATA_DEPTH: SLAVE_FIFO_MDATA_DEPTH,
-      SLAVE_FIFO_SRESP_DEPTH: SLAVE_FIFO_SRESP_DEPTH,
-    )(
-      i_clk    : i_clk     ,
-      i_rst    : i_rst     ,
-      slave_if : slave_if  ,
-      master_if: aligner_if,
-    );
-  } else {
-    inst u_slave_fifo: pzcorebus_fifo::<SLAVE_PKG> #(
-      MCMD_DEPTH : SLAVE_FIFO_MCMD_DEPTH ,
-      MCMD_VALID : SLAVE_FIFO            ,
-      MDATA_DEPTH: SLAVE_FIFO_MDATA_DEPTH,
-      MDATA_VALID: SLAVE_FIFO            ,
-      SRESP_DEPTH: SLAVE_FIFO_SRESP_DEPTH,
-      SRESP_VALID: SLAVE_FIFO            ,
-    )(
-      i_clk    : i_clk     ,
-      i_rst    : i_rst     ,
-      slave_if : slave_if  ,
-      master_if: aligner_if,
-    );
-  }
+  inst u_aligner: pzcorebus_mreq_aligner::<SLAVE_PKG> #(
+    SLAVE_FIFO            : SLAVE_FIFO            ,
+    SLAVE_FIFO_MCMD_DEPTH : SLAVE_FIFO_MCMD_DEPTH ,
+    SLAVE_FIFO_MDATA_DEPTH: SLAVE_FIFO_MDATA_DEPTH,
+    SLAVE_FIFO_SRESP_DEPTH: SLAVE_FIFO_SRESP_DEPTH,
+  )(
+    i_clk    : i_clk     ,
+    i_rst    : i_rst     ,
+    slave_if : slave_if  ,
+    master_if: aligner_if,
+  );
 
   inst u_request_path: pzcorebus_upsizer_request_path::<SLAVE_PKG, MASTER_PKG> (
     i_clk    : i_clk     ,
